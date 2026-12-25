@@ -516,13 +516,62 @@ function generateSyntheticCandles(symbol, days = 250) {
   return candles;
 }
 
+let marketDataCache = null;
+let marketUpdatedAt = null;
+
 function isStaticHost() {
   return location.hostname.endsWith("github.io") || location.protocol === "file:";
+}
+
+function formatUpdatedLabel(isoStr) {
+  if (!isoStr) return "真實報價";
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return "真實報價";
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mi = String(d.getMinutes()).padStart(2, "0");
+  return `真實報價 · ${mm}/${dd} ${hh}:${mi}`;
+}
+
+async function loadStaticMarketData() {
+  try {
+    const res = await fetch(`./market-data.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return false;
+    const data = await res.json();
+    if (!data || !data.assets || Object.keys(data.assets).length === 0) return false;
+
+    marketDataCache = data.assets;
+    marketUpdatedAt = data.updatedAt || null;
+
+    for (const asset of state.assets) {
+      const remote = data.assets[asset.symbol];
+      if (remote?.price != null) {
+        asset.basePrice = remote.price;
+        if (remote.prevClose != null) asset.prevClose = remote.prevClose;
+      }
+    }
+
+    if (data.fxRateUsdTwd && !state.settings.customFxLocked) {
+      state.settings.fxRate = Number(Number(data.fxRateUsdTwd).toFixed(2));
+      const fxInput = document.getElementById("fx-rate-input");
+      if (fxInput) fxInput.value = state.settings.fxRate;
+    }
+
+    setLiveStatus(true, formatUpdatedLabel(marketUpdatedAt));
+    saveState();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function getCandlesForSymbol(symbol, rangeStr) {
   const key = `${symbol}_${rangeStr}`;
   if (historyCache[key]) return historyCache[key];
+
+  const daysMap = { "1mo": 22, "3mo": 66, "6mo": 130, "1y": 250 };
+  const sliceCount = daysMap[rangeStr] || 66;
 
   if (!isStaticHost()) {
     try {
@@ -531,7 +580,7 @@ async function getCandlesForSymbol(symbol, rangeStr) {
         const data = await res.json();
         if (data.candles && data.candles.length > 5) {
           historyCache[key] = data.candles;
-          setLiveStatus(true);
+          setLiveStatus(true, "即時連線數據");
           const asset = getAsset(symbol);
           if (asset && data.price) {
             asset.basePrice = data.price;
@@ -541,13 +590,21 @@ async function getCandlesForSymbol(symbol, rangeStr) {
         }
       }
     } catch {
-      // fallback to synthetic
+      // fallback to market-data.json or synthetic
     }
   }
 
-  const daysMap = { "1mo": 22, "3mo": 66, "6mo": 130, "1y": 250 };
+  if (!marketDataCache) {
+    await loadStaticMarketData();
+  }
+  if (marketDataCache?.[symbol]?.candles?.length > 5) {
+    const sliced = marketDataCache[symbol].candles.slice(-sliceCount);
+    historyCache[key] = sliced;
+    return sliced;
+  }
+
   const full = generateSyntheticCandles(symbol, 250);
-  return full.slice(-(daysMap[rangeStr] || 66));
+  return full.slice(-sliceCount);
 }
 
 async function syncAllQuotes() {
@@ -555,20 +612,30 @@ async function syncAllQuotes() {
   btn.disabled = true;
   btn.textContent = "同步中...";
   try {
+    let anyLive = await loadStaticMarketData();
+
     if (isStaticHost()) {
-      const cgRes = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true");
-      if (cgRes.ok) {
-        const cg = await cgRes.json();
-        const btc = state.assets.find((a) => a.symbol === "BTC-USD");
-        if (btc && cg.bitcoin?.usd) {
-          btc.basePrice = cg.bitcoin.usd;
-          const chg = cg.bitcoin.usd_24h_change || 0;
-          btc.prevClose = Number((cg.bitcoin.usd / (1 + chg / 100)).toFixed(2));
-          setLiveStatus(true);
-          saveState();
-          if (currentView === "portfolio") renderPortfolio();
-          if (currentView === "market") renderMarketView();
+      try {
+        const cgRes = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true");
+        if (cgRes.ok) {
+          const cg = await cgRes.json();
+          const btc = state.assets.find((a) => a.symbol === "BTC-USD");
+          if (btc && cg.bitcoin?.usd) {
+            btc.basePrice = cg.bitcoin.usd;
+            const chg = cg.bitcoin.usd_24h_change || 0;
+            btc.prevClose = Number((cg.bitcoin.usd / (1 + chg / 100)).toFixed(2));
+            anyLive = true;
+          }
         }
+      } catch {
+        // ignore CoinGecko rate limit
+      }
+      if (anyLive) {
+        saveState();
+        if (currentView === "portfolio") renderPortfolio();
+        if (currentView === "market") renderMarketView();
+      } else {
+        setLiveStatus(false);
       }
       return;
     }
@@ -587,14 +654,14 @@ async function syncAllQuotes() {
         }
       }
       if (updated > 0) {
-        setLiveStatus(true);
+        setLiveStatus(true, "即時連線數據");
         saveState();
         if (currentView === "portfolio") renderPortfolio();
         if (currentView === "market") renderMarketView();
-      } else {
+      } else if (!anyLive) {
         setLiveStatus(false);
       }
-    } else {
+    } else if (!anyLive) {
       setLiveStatus(false);
     }
   } catch {
@@ -605,13 +672,13 @@ async function syncAllQuotes() {
   }
 }
 
-function setLiveStatus(isLive) {
+function setLiveStatus(isLive, customLabel = null) {
   liveMode = isLive;
   const pill = document.getElementById("data-status-pill");
   const text = document.getElementById("data-status-text");
   if (isLive) {
     pill.classList.add("live");
-    text.textContent = "即時連線數據";
+    text.textContent = customLabel || "即時連線數據";
   } else {
     pill.classList.remove("live");
     text.textContent = "離線模擬數據";
