@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>InvestFlow — 個人投資組合與看盤筆記工作站</title>
+  <meta name="description" content="追蹤台股、美股、比特幣(BTC)與黃金白銀原油的個人投資組合記帳、K線技術分析與投資筆記工作站。" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2318181b'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='sans-serif' font-weight='700' font-size='14'%3EIF%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-theme="light" data-color-mode="tw">
+  <div class="app-shell">
+    <!-- Top Navigation Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">IF</span>
+          <div>
+            <h1 class="brand-title">InvestFlow 個人投資工作站</h1>
+            <p class="brand-sub">台股 · 美股 · BTC · 金銀油</p>
+          </div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="主要功能切換">
+        <button class="nav-tab active" data-view="portfolio" id="tab-portfolio">投資總覽 &amp; 記帳</button>
+        <button class="nav-tab" data-view="market" id="tab-market">看盤 &amp; 技術分析</button>
+        <button class="nav-tab" data-view="watchlist" id="tab-watchlist">觀察名單 &amp; 筆記</button>
+      </nav>
+
+      <div class="topbar-controls">
+        <span class="status-pill" id="data-status-pill" title="報價來源狀態">
+          <span class="status-dot"></span>
+          <span id="data-status-text">離線模擬數據</span>
+        </span>
+
+        <button class="btn btn-secondary btn-sm" id="sync-quotes-btn" title="嘗試從 Yahoo Finance 取得最新報價">
+          ↻ 同步報價
+        </button>
+
+        <div class="segmented-control" role="group" aria-label="顯示幣別">
+          <button class="seg-btn active" data-currency="TWD" id="curr-twd">TWD</button>
+          <button class="seg-btn" data-currency="USD" id="curr-usd">USD</button>
+        </div>
+
+        <button class="btn btn-ghost btn-sm" id="color-mode-btn" title="切換漲跌顏色習慣">
+          紅漲綠跌
+        </button>
+
+        <button class="btn btn-ghost btn-sm" id="theme-toggle-btn" title="切換深色／淺色模式" aria-label="切換深色或淺色模式">
+          ◐
+        </button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- VIEW 1: PORTFOLIO & LEDGER -->
+      <section class="view active" id="view-portfolio">
+        <div class="kpi-grid">
+          <article class="kpi-card">
+            <div class="kpi-label">總資產市值 (<span class="curr-label">TWD</span>)</div>
+            <div class="kpi-value mono" id="kpi-total-value">--</div>
+            <div class="kpi-foot" id="kpi-fx-note">匯率基準：1 USD = 32.5 TWD</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-label">總投入成本</div>
+            <div class="kpi-value mono" id="kpi-total-cost">--</div>
+            <div class="kpi-foot" id="kpi-holdings-count">共 0 檔持股</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-label">未實現總損益</div>
+            <div class="kpi-value mono" id="kpi-total-pnl">--</div>
+            <div class="kpi-foot mono" id="kpi-total-pnl-pct">--</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-label">今日估計漲跌</div>
+            <div class="kpi-value mono" id="kpi-day-change">--</div>
+            <div class="kpi-foot mono" id="kpi-day-change-pct">--</div>
+          </article>
+        </div>
+
+        <div class="portfolio-grid">
+          <!-- Allocation Panel -->
+          <article class="panel allocation-panel">
+            <div class="panel-header">
+              <h2>資產配置比例</h2>
+              <span class="panel-hint">依市場類別統計</span>
+            </div>
+            <div class="allocation-body">
+              <div class="donut-wrap">
+                <svg id="allocation-donut" viewBox="0 0 180 180" class="donut-svg" aria-label="資產配置圓環圖"></svg>
+                <div class="donut-center">
+                  <span class="donut-center-label">配置類別</span>
+                  <strong class="donut-center-num mono" id="allocation-cat-count">4</strong>
+                </div>
+              </div>
+              <div class="allocation-legend" id="allocation-legend"></div>
+            </div>
+          </article>
+
+          <!-- Quick Add Transaction Panel -->
+          <article class="panel tx-form-panel">
+            <div class="panel-header">
+              <h2>新增交易紀錄</h2>
+              <span class="panel-hint">自動計算持股與均價</span>
+            </div>
+            <form id="tx-form" class="tx-form">
+              <div class="form-row">
+                <label>
+                  <span>市場類別</span>
+                  <select id="tx-category" required>
+                    <option value="TW">台股 (TWD)</option>
+                    <option value="US">美股 (USD)</option>
+                    <option value="CRYPTO">加密貨幣 BTC (USD)</option>
+                    <option value="COMMODITY">貴金屬／原油 (USD)</option>
+                  </select>
+                </label>
+                <label>
+                  <span>交易類型</span>
+                  <select id="tx-type" required>
+                    <option value="BUY">買入 (Buy)</option>
+                    <option value="SELL">賣出 (Sell)</option>
+                    <option value="DIVIDEND">領息 (Dividend)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-row">
+                <label>
+                  <span>代號 (Symbol)</span>
+                  <input type="text" id="tx-symbol" list="symbol-suggestions" placeholder="如 2330.TW, VOO, BTC-USD" required />
+                  <datalist id="symbol-suggestions"></datalist>
+                </label>
+                <label>
+                  <span>名稱</span>
+                  <input type="text" id="tx-name" placeholder="如 台積電、黃金" required />
+                </label>
+              </div>
+              <div class="form-row three-col">
+                <label>
+                  <span>日期</span>
+                  <input type="date" id="tx-date" required />
+                </label>
+                <label>
+                  <span>數量 / 股數</span>
+                  <input type="number" id="tx-qty" step="any" min="0.0001" placeholder="100" required />
+                </label>
+                <label>
+                  <span>單價 (<span id="tx-price-curr">TWD</span>)</span>
+                  <input type="number" id="tx-price" step="any" min="0" placeholder="980" required />
+                </label>
+              </div>
+              <div class="form-row">
+                <label class="full-width">
+                  <span>備註（選填）</span>
+                  <input type="text" id="tx-note" placeholder="例如：定期定額扣款、突破均線加碼" />
+                </label>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">+ 寫入交易紀錄</button>
+              </div>
+            </form>
+          </article>
+        </div>
+
+        <!-- Holdings Table -->
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>目前持股明細</h2>
+              <span class="panel-hint">點擊「現價」可直接手動更新價格，或點選標的查看 K 線圖</span>
+            </div>
+            <div class="panel-actions">
+              <label class="fx-inline">
+                <span>USD/TWD 匯率</span>
+                <input type="number" id="fx-rate-input" step="0.1" min="1" value="32.5" class="mono" />
+              </label>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>標的</th>
+                  <th>類別</th>
+                  <th class="num">持有數量</th>
+                  <th class="num">平均成本</th>
+                  <th class="num">目前現價</th>
+                  <th class="num">市值 (<span class="curr-label">TWD</span>)</th>
+                  <th class="num">未實現損益</th>
+                  <th class="actions-col">操作</th>
+                </tr>
+              </thead>
+              <tbody id="holdings-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <!-- Transaction History -->
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>交易流水帳</h2>
+              <span class="panel-hint">所有資料安全儲存在本機瀏覽器，支援匯出備份</span>
+            </div>
+            <div class="panel-actions">
+              <button class="btn btn-secondary btn-sm" id="export-json-btn">匯出 JSON 備份</button>
+              <label class="btn btn-secondary btn-sm file-btn">
+                匯入還原
+                <input type="file" id="import-json-input" accept="application/json" hidden />
+              </label>
+              <button class="btn btn-ghost btn-sm danger-text" id="reset-demo-btn">重設範例資料</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>日期</th>
+                  <th>類型</th>
+                  <th>標的</th>
+                  <th class="num">數量</th>
+                  <th class="num">成交單價</th>
+                  <th class="num">總金額</th>
+                  <th>備註</th>
+                  <th class="actions-col">刪除</th>
+                </tr>
+              </thead>
+              <tbody id="tx-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <!-- VIEW 2: MARKET WATCH & TECHNICAL ANALYSIS -->
+      <section class="view" id="view-market">
+        <div class="market-layout">
+          <aside class="panel market-sidebar">
+            <div class="panel-header">
+              <h2>市場標的</h2>
+              <span class="panel-hint">台美股 · BTC · 金銀油</span>
+            </div>
+            <div class="market-add-box">
+              <input type="text" id="custom-symbol-input" placeholder="輸入代號如 2317.TW 或 AAPL" />
+              <button class="btn btn-secondary btn-sm" id="add-custom-symbol-btn">加入</button>
+            </div>
+            <div class="market-list" id="market-list"></div>
+          </aside>
+
+          <div class="market-main">
+            <article class="panel chart-panel">
+              <div class="chart-header">
+                <div class="chart-title-block">
+                  <div class="chart-symbol-row">
+                    <h2 id="chart-asset-name">台積電 (2330.TW)</h2>
+                    <span class="badge" id="chart-asset-cat">台股</span>
+                  </div>
+                  <div class="chart-price-row">
+                    <span class="chart-price mono" id="chart-asset-price">--</span>
+                    <span class="chart-change mono" id="chart-asset-change">--</span>
+                  </div>
+                </div>
+
+                <div class="chart-toolbar">
+                  <div class="segmented-control" id="timeframe-group">
+                    <button class="seg-btn" data-range="1mo">1M</button>
+                    <button class="seg-btn active" data-range="3mo">3M</button>
+                    <button class="seg-btn" data-range="6mo">6M</button>
+                    <button class="seg-btn" data-range="1y">1Y</button>
+                  </div>
+
+                  <div class="segmented-control" id="chart-type-group">
+                    <button class="seg-btn active" data-type="candle">K線</button>
+                    <button class="seg-btn" data-type="line">折線</button>
+                  </div>
+
+                  <div class="indicator-toggles">
+                    <label class="chip-toggle"><input type="checkbox" id="toggle-ma5" checked /> MA5</label>
+                    <label class="chip-toggle"><input type="checkbox" id="toggle-ma20" checked /> MA20</label>
+                    <label class="chip-toggle"><input type="checkbox" id="toggle-ma60" /> MA60</label>
+                    <label class="chip-toggle"><input type="checkbox" id="toggle-rsi" checked /> RSI(14)</label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="ohlc-bar mono" id="ohlc-hover-bar">
+                移動滑鼠至圖表上可檢視每日開盤、最高、最低、收盤與均線數值
+              </div>
+
+              <div class="canvas-container">
+                <canvas id="price-canvas"></canvas>
+              </div>
+              <div class="canvas-container rsi-container" id="rsi-container">
+                <canvas id="rsi-canvas"></canvas>
+              </div>
+            </article>
+
+            <article class="panel insight-panel">
+              <div class="panel-header">
+                <h2>新手技術指標白話解讀</h2>
+                <button class="btn btn-secondary btn-sm" id="jump-to-note-btn">撰寫此標的筆記 →</button>
+              </div>
+              <div class="insight-grid" id="technical-insights"></div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: WATCHLIST & RESEARCH NOTES -->
+      <section class="view" id="view-watchlist">
+        <div class="watchlist-layout">
+          <article class="panel watchlist-panel">
+            <div class="panel-header">
+              <h2>觀察名單</h2>
+              <div class="filter-pills" id="watchlist-filters">
+                <button class="pill active" data-filter="ALL">全部</button>
+                <button class="pill" data-filter="TW">台股</button>
+                <button class="pill" data-filter="US">美股</button>
+                <button class="pill" data-filter="CRYPTO">BTC</button>
+                <button class="pill" data-filter="COMMODITY">金銀油</button>
+              </div>
+            </div>
+
+            <form id="watchlist-add-form" class="watchlist-add-form">
+              <input type="text" id="wl-symbol" placeholder="代號 (如 0050.TW)" required />
+              <input type="text" id="wl-name" placeholder="名稱 (如 元大台灣50)" required />
+              <select id="wl-cat">
+                <option value="TW">台股</option>
+                <option value="US">美股</option>
+                <option value="CRYPTO">BTC</option>
+                <option value="COMMODITY">金銀油</option>
+              </select>
+              <button type="submit" class="btn btn-primary btn-sm">+ 加入觀察</button>
+            </form>
+
+            <div class="watchlist-items" id="watchlist-items"></div>
+          </article>
+
+          <article class="panel note-editor-panel">
+            <div class="panel-header">
+              <div>
+                <h2 id="note-editor-title">投資研究筆記</h2>
+                <span class="panel-hint" id="note-save-status">選擇左側觀察標的開始記錄</span>
+              </div>
+              <button class="btn btn-secondary btn-sm" id="note-view-chart-btn">查看 K 線圖</button>
+            </div>
+
+            <form id="note-form" class="note-form">
+              <div class="form-row three-col">
+                <label>
+                  <span>投資策略標籤</span>
+                  <select id="note-tag">
+                    <option value="長期核心">長期核心</option>
+                    <option value="定期定額">定期定額</option>
+                    <option value="波段觀察">波段觀察</option>
+                    <option value="避險配置">避險配置</option>
+                  </select>
+                </label>
+                <label>
+                  <span>理想買入目標價</span>
+                  <input type="number" id="note-target-buy" step="any" placeholder="例如 900" class="mono" />
+                </label>
+                <label>
+                  <span>停利／觀察目標價</span>
+                  <input type="number" id="note-target-sell" step="any" placeholder="例如 1200" class="mono" />
+                </label>
+              </div>
+
+              <label class="full-width">
+                <span>買入理由與基本面筆記（為什麼想投資它？）</span>
+                <textarea id="note-thesis" rows="5" placeholder="記錄護城河、產業趨勢、配息殖利率或總經背景..."></textarea>
+              </label>
+
+              <label class="full-width">
+                <span>風險提醒與進出場紀律</span>
+                <textarea id="note-risks" rows="4" placeholder="例如：單一標的佔比不超過 20%、跌破季線減碼觀察..."></textarea>
+              </label>
+
+              <div class="form-actions space-between">
+                <button type="button" class="btn btn-ghost danger-text" id="note-delete-btn">從觀察名單移除</button>
+                <button type="submit" class="btn btn-primary">儲存筆記</button>
+              </div>
+            </form>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

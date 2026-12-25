@@ -1,0 +1,1332 @@
+/* InvestFlow — Personal Investment Studio (Vanilla JS) */
+
+const STORAGE_KEY = "investflow_state_v1";
+
+const CATEGORY_META = {
+  TW: { label: "台股", currency: "TWD", color: "#2563eb" },
+  US: { label: "美股", currency: "USD", color: "#0ea5e9" },
+  CRYPTO: { label: "BTC", currency: "USD", color: "#f59e0b" },
+  COMMODITY: { label: "金銀油", currency: "USD", color: "#10b981" },
+};
+
+const DEFAULT_ASSETS = [
+  { symbol: "2330.TW", name: "台積電", category: "TW", currency: "TWD", basePrice: 1065, prevClose: 1050 },
+  { symbol: "0050.TW", name: "元大台灣50", category: "TW", currency: "TWD", basePrice: 196.5, prevClose: 195.2 },
+  { symbol: "0056.TW", name: "元大高股息", category: "TW", currency: "TWD", basePrice: 37.8, prevClose: 37.65 },
+  { symbol: "2317.TW", name: "鴻海", category: "TW", currency: "TWD", basePrice: 186.0, prevClose: 184.5 },
+  { symbol: "VOO", name: "Vanguard S&P 500", category: "US", currency: "USD", basePrice: 548.2, prevClose: 545.1 },
+  { symbol: "QQQ", name: "Invesco QQQ", category: "US", currency: "USD", basePrice: 521.4, prevClose: 518.9 },
+  { symbol: "NVDA", name: "NVIDIA", category: "US", currency: "USD", basePrice: 139.8, prevClose: 136.4 },
+  { symbol: "AAPL", name: "Apple", category: "US", currency: "USD", basePrice: 254.6, prevClose: 253.1 },
+  { symbol: "BTC-USD", name: "Bitcoin (BTC)", category: "CRYPTO", currency: "USD", basePrice: 96400, prevClose: 94850 },
+  { symbol: "GC=F", name: "黃金 (Gold)", category: "COMMODITY", currency: "USD", basePrice: 2642, prevClose: 2628 },
+  { symbol: "SI=F", name: "白銀 (Silver)", category: "COMMODITY", currency: "USD", basePrice: 30.25, prevClose: 29.9 },
+  { symbol: "CL=F", name: "WTI 原油 (Oil)", category: "COMMODITY", currency: "USD", basePrice: 70.15, prevClose: 69.6 },
+];
+
+function createDefaultState() {
+  return {
+    settings: {
+      theme: "light",
+      colorMode: "tw",
+      displayCurrency: "TWD",
+      fxRate: 32.5,
+    },
+    assets: JSON.parse(JSON.stringify(DEFAULT_ASSETS)),
+    transactions: [
+      { id: "tx-1", date: "2026-06-15", type: "BUY", symbol: "0050.TW", name: "元大台灣50", category: "TW", qty: 1000, price: 178.0, note: "定期定額核心配置" },
+      { id: "tx-2", date: "2026-08-20", type: "BUY", symbol: "2330.TW", name: "台積電", category: "TW", qty: 200, price: 960.0, note: "拉回季線分批買進" },
+      { id: "tx-3", date: "2026-09-10", type: "BUY", symbol: "VOO", name: "Vanguard S&P 500", category: "US", qty: 6, price: 512.0, note: "美股大盤長期持有" },
+      { id: "tx-4", date: "2026-10-05", type: "BUY", symbol: "BTC-USD", name: "Bitcoin (BTC)", category: "CRYPTO", qty: 0.04, price: 78500, note: "小額配置數位黃金" },
+      { id: "tx-5", date: "2026-11-12", type: "BUY", symbol: "GC=F", name: "黃金 (Gold)", category: "COMMODITY", qty: 1, price: 2540, note: "避險資產配置" },
+    ],
+    watchlist: [
+      {
+        symbol: "2330.TW",
+        name: "台積電",
+        category: "TW",
+        tag: "長期核心",
+        targetBuy: 980,
+        targetSell: 1200,
+        thesis: "先進製程與 AI 晶片代工龍頭，長期護城河穩固，適合逢回分批佈局。",
+        risks: "注意地緣政治與資本支出週期波動，單一持股不超過總資產 30%。",
+      },
+      {
+        symbol: "VOO",
+        name: "Vanguard S&P 500",
+        category: "US",
+        tag: "定期定額",
+        targetBuy: 520,
+        targetSell: 620,
+        thesis: "追蹤美國前 500 大企業，費用率僅 0.03%，最適合新手作為美股核心部位。",
+        risks: "美股估值偏高時回檔幅度可能達 10-20%，需維持紀律分批扣款。",
+      },
+      {
+        symbol: "BTC-USD",
+        name: "Bitcoin (BTC)",
+        category: "CRYPTO",
+        tag: "波段觀察",
+        targetBuy: 85000,
+        targetSell: 120000,
+        thesis: "總量固定 2,100 萬枚，現貨 ETF 帶來機構資金，作為高彈性衛星配置。",
+        risks: "波動極大（單日可能 ±10%），嚴格控制倉位在總資產 5%~10% 以內。",
+      },
+      {
+        symbol: "GC=F",
+        name: "黃金 (Gold)",
+        category: "COMMODITY",
+        tag: "避險配置",
+        targetBuy: 2500,
+        targetSell: 2900,
+        thesis: "對抗通膨與降息週期受惠，與股市相關性低，可降低整體投資組合波動。",
+        risks: "黃金本身不產生現金流與股息，主要功能為資產避險而非高成長。",
+      },
+      {
+        symbol: "SI=F",
+        name: "白銀 (Silver)",
+        category: "COMMODITY",
+        tag: "波段觀察",
+        targetBuy: 28,
+        targetSell: 36,
+        thesis: "兼具貴金屬避險與太陽能／電子工業需求雙重題材。",
+        risks: "價格波動度明顯高於黃金，需注意工業需求降溫風險。",
+      },
+      {
+        symbol: "CL=F",
+        name: "WTI 原油 (Oil)",
+        category: "COMMODITY",
+        tag: "波段觀察",
+        targetBuy: 65,
+        targetSell: 82,
+        thesis: "觀察全球景氣與通膨領先指標，地緣衝突時容易出現短線脈衝。",
+        risks: "受 OPEC+ 產量政策與總經需求影響劇烈，不適合長期盲目追高。",
+      },
+    ],
+    manualPrices: {},
+  };
+}
+
+let state = loadState();
+let currentView = "portfolio";
+let selectedSymbol = "2330.TW";
+let selectedWatchlistSymbol = state.watchlist[0]?.symbol || "2330.TW";
+let watchlistFilter = "ALL";
+let chartRange = "3mo";
+let chartType = "candle";
+let liveMode = false;
+const historyCache = {};
+let activeCandles = [];
+let hoverIndex = -1;
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createDefaultState();
+    const parsed = JSON.parse(raw);
+    return { ...createDefaultState(), ...parsed };
+  } catch {
+    return createDefaultState();
+  }
+}
+
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+/* ---------- Helpers ---------- */
+function getAsset(symbol) {
+  return state.assets.find((a) => a.symbol === symbol);
+}
+
+function getAssetCurrency(symbol, category) {
+  const asset = getAsset(symbol);
+  if (asset?.currency) return asset.currency;
+  return CATEGORY_META[category]?.currency || (symbol.endsWith(".TW") ? "TWD" : "USD");
+}
+
+function getEffectivePrice(symbol) {
+  if (state.manualPrices[symbol] != null) return Number(state.manualPrices[symbol]);
+  const asset = getAsset(symbol);
+  return asset ? Number(asset.basePrice) : 100;
+}
+
+function convertAmount(amount, fromCurr, toCurr) {
+  if (fromCurr === toCurr) return amount;
+  const fx = Number(state.settings.fxRate) || 32.5;
+  if (fromCurr === "USD" && toCurr === "TWD") return amount * fx;
+  if (fromCurr === "TWD" && toCurr === "USD") return amount / fx;
+  return amount;
+}
+
+function formatMoney(val, curr = state.settings.displayCurrency) {
+  const abs = Math.abs(val);
+  const digits = curr === "TWD" ? (abs >= 1000 ? 0 : 2) : (abs >= 1000 ? 2 : 2);
+  const prefix = curr === "TWD" ? "NT$" : "$";
+  const sign = val < 0 ? "-" : "";
+  return `${sign}${prefix}${abs.toLocaleString("en-US", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })}`;
+}
+
+function formatPrice(val, curr) {
+  if (val == null || Number.isNaN(val)) return "--";
+  const digits = val >= 1000 ? 2 : val >= 10 ? 2 : 4;
+  const prefix = curr === "TWD" ? "NT$" : "$";
+  return `${prefix}${Number(val).toLocaleString("en-US", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })}`;
+}
+
+function formatPct(val) {
+  const sign = val > 0 ? "+" : "";
+  return `${sign}${val.toFixed(2)}%`;
+}
+
+function pnlClass(val) {
+  if (val > 0.0001) return "up";
+  if (val < -0.0001) return "down";
+  return "";
+}
+
+/* ---------- Portfolio Calculation ---------- */
+function computeHoldings() {
+  const map = new Map();
+  const sorted = [...state.transactions].sort((a, b) => a.date.localeCompare(b.date));
+
+  for (const tx of sorted) {
+    if (!map.has(tx.symbol)) {
+      map.set(tx.symbol, {
+        symbol: tx.symbol,
+        name: tx.name,
+        category: tx.category,
+        currency: getAssetCurrency(tx.symbol, tx.category),
+        qty: 0,
+        totalCost: 0,
+        dividends: 0,
+      });
+    }
+    const h = map.get(tx.symbol);
+    const qty = Number(tx.qty) || 0;
+    const price = Number(tx.price) || 0;
+
+    if (tx.type === "BUY") {
+      h.qty += qty;
+      h.totalCost += qty * price;
+    } else if (tx.type === "SELL") {
+      if (h.qty > 0) {
+        const avg = h.totalCost / h.qty;
+        const soldQty = Math.min(qty, h.qty);
+        h.qty -= soldQty;
+        h.totalCost -= soldQty * avg;
+      }
+    } else if (tx.type === "DIVIDEND") {
+      h.dividends += qty * price;
+    }
+  }
+
+  return Array.from(map.values()).filter((h) => h.qty > 0.000001);
+}
+
+/* ---------- Render Portfolio View ---------- */
+function renderPortfolio() {
+  const holdings = computeHoldings();
+  const dispCurr = state.settings.displayCurrency;
+  document.querySelectorAll(".curr-label").forEach((el) => (el.textContent = dispCurr));
+
+  let totalValueDisp = 0;
+  let totalCostDisp = 0;
+  let totalDayChangeDisp = 0;
+  const catTotals = { TW: 0, US: 0, CRYPTO: 0, COMMODITY: 0 };
+
+  const enriched = holdings.map((h) => {
+    const currentPrice = getEffectivePrice(h.symbol);
+    const asset = getAsset(h.symbol);
+    const prevClose = asset?.prevClose ?? currentPrice;
+    const avgCost = h.qty > 0 ? h.totalCost / h.qty : 0;
+    const marketValNative = h.qty * currentPrice;
+    const costNative = h.totalCost;
+    const pnlNative = marketValNative - costNative;
+    const pnlPct = costNative > 0 ? (pnlNative / costNative) * 100 : 0;
+    const dayChangeNative = h.qty * (currentPrice - prevClose);
+
+    const marketValDisp = convertAmount(marketValNative, h.currency, dispCurr);
+    const costDisp = convertAmount(costNative, h.currency, dispCurr);
+    const dayChangeDisp = convertAmount(dayChangeNative, h.currency, dispCurr);
+
+    totalValueDisp += marketValDisp;
+    totalCostDisp += costDisp;
+    totalDayChangeDisp += dayChangeDisp;
+    catTotals[h.category] = (catTotals[h.category] || 0) + marketValDisp;
+
+    return {
+      ...h,
+      currentPrice,
+      avgCost,
+      marketValDisp,
+      pnlNative,
+      pnlDisp: marketValDisp - costDisp,
+      pnlPct,
+    };
+  });
+
+  const totalPnlDisp = totalValueDisp - totalCostDisp;
+  const totalPnlPct = totalCostDisp > 0 ? (totalPnlDisp / totalCostDisp) * 100 : 0;
+  const dayPct = totalValueDisp - totalDayChangeDisp > 0
+    ? (totalDayChangeDisp / (totalValueDisp - totalDayChangeDisp)) * 100
+    : 0;
+
+  document.getElementById("kpi-total-value").textContent = formatMoney(totalValueDisp, dispCurr);
+  document.getElementById("kpi-total-cost").textContent = formatMoney(totalCostDisp, dispCurr);
+  document.getElementById("kpi-holdings-count").textContent = `共 ${enriched.length} 檔持股`;
+  document.getElementById("kpi-fx-note").textContent = `匯率基準：1 USD = ${state.settings.fxRate} TWD`;
+
+  const pnlEl = document.getElementById("kpi-total-pnl");
+  pnlEl.textContent = `${totalPnlDisp >= 0 ? "+" : ""}${formatMoney(totalPnlDisp, dispCurr)}`;
+  pnlEl.className = `kpi-value mono ${pnlClass(totalPnlDisp)}`;
+
+  const pnlPctEl = document.getElementById("kpi-total-pnl-pct");
+  pnlPctEl.textContent = `報酬率 ${formatPct(totalPnlPct)}`;
+  pnlPctEl.className = `kpi-foot mono ${pnlClass(totalPnlDisp)}`;
+
+  const dayEl = document.getElementById("kpi-day-change");
+  dayEl.textContent = `${totalDayChangeDisp >= 0 ? "+" : ""}${formatMoney(totalDayChangeDisp, dispCurr)}`;
+  dayEl.className = `kpi-value mono ${pnlClass(totalDayChangeDisp)}`;
+
+  const dayPctEl = document.getElementById("kpi-day-change-pct");
+  dayPctEl.textContent = formatPct(dayPct);
+  dayPctEl.className = `kpi-foot mono ${pnlClass(totalDayChangeDisp)}`;
+
+  renderAllocationChart(catTotals, totalValueDisp, dispCurr);
+  renderHoldingsTable(enriched, dispCurr);
+  renderTransactionsTable();
+}
+
+function renderAllocationChart(catTotals, totalValue, dispCurr) {
+  const svg = document.getElementById("allocation-donut");
+  const legend = document.getElementById("allocation-legend");
+  const entries = Object.entries(CATEGORY_META).map(([key, meta]) => ({
+    key,
+    ...meta,
+    value: catTotals[key] || 0,
+    pct: totalValue > 0 ? ((catTotals[key] || 0) / totalValue) * 100 : 0,
+  }));
+
+  const activeCount = entries.filter((e) => e.value > 0).length;
+  document.getElementById("allocation-cat-count").textContent = String(activeCount);
+
+  const radius = 66;
+  const circumference = 2 * Math.PI * radius;
+  let offset = 0;
+
+  svg.innerHTML = `<circle cx="90" cy="90" r="${radius}" fill="none" stroke="var(--surface-alt)" stroke-width="22" />`;
+  if (totalValue > 0) {
+    for (const item of entries) {
+      if (item.value <= 0) continue;
+      const dash = (item.pct / 100) * circumference;
+      const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      circle.setAttribute("cx", "90");
+      circle.setAttribute("cy", "90");
+      circle.setAttribute("r", String(radius));
+      circle.setAttribute("fill", "none");
+      circle.setAttribute("stroke", item.color);
+      circle.setAttribute("stroke-width", "22");
+      circle.setAttribute("stroke-dasharray", `${dash} ${circumference - dash}`);
+      circle.setAttribute("stroke-dashoffset", String(-offset));
+      svg.appendChild(circle);
+      offset += dash;
+    }
+  }
+
+  legend.innerHTML = entries
+    .map(
+      (item) => `
+      <div class="legend-item">
+        <div class="legend-top">
+          <span class="legend-name">
+            <span class="legend-swatch" style="background:${item.color}"></span>
+            ${item.label}
+          </span>
+          <span class="mono">${item.pct.toFixed(1)}% · ${formatMoney(item.value, dispCurr)}</span>
+        </div>
+        <div class="legend-bar-bg">
+          <div class="legend-bar-fill" style="width:${item.pct.toFixed(1)}%;background:${item.color}"></div>
+        </div>
+      </div>`
+    )
+    .join("");
+}
+
+function renderHoldingsTable(holdings, dispCurr) {
+  const tbody = document.getElementById("holdings-tbody");
+  if (!holdings.length) {
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:24px;">目前沒有持股，請從上方表單新增一筆買入紀錄。</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = holdings
+    .map(
+      (h) => `
+      <tr>
+        <td>
+          <strong>${h.name}</strong>
+          <div style="font-size:11px;color:var(--text-muted);" class="mono">${h.symbol}</div>
+        </td>
+        <td><span class="badge">${CATEGORY_META[h.category]?.label || h.category}</span></td>
+        <td class="num mono">${h.qty.toLocaleString("en-US", { maximumFractionDigits: 4 })}</td>
+        <td class="num mono">${formatPrice(h.avgCost, h.currency)}</td>
+        <td class="num">
+          <input type="number" step="any" class="inline-price-input" data-price-symbol="${h.symbol}" value="${h.currentPrice}" title="點擊可直接修改現價" />
+        </td>
+        <td class="num mono"><strong>${formatMoney(h.marketValDisp, dispCurr)}</strong></td>
+        <td class="num mono ${pnlClass(h.pnlDisp)}">
+          ${h.pnlDisp >= 0 ? "+" : ""}${formatMoney(h.pnlDisp, dispCurr)}
+          <div style="font-size:11px;">${formatPct(h.pnlPct)}</div>
+        </td>
+        <td class="actions-col">
+          <button class="btn btn-ghost btn-sm" data-open-chart="${h.symbol}">看線圖</button>
+          <button class="btn btn-ghost btn-sm" data-open-note="${h.symbol}">筆記</button>
+        </td>
+      </tr>`
+    )
+    .join("");
+
+  tbody.querySelectorAll("[data-price-symbol]").forEach((input) => {
+    input.addEventListener("change", (e) => {
+      const sym = e.target.dataset.priceSymbol;
+      const val = parseFloat(e.target.value);
+      if (!Number.isNaN(val) && val >= 0) {
+        state.manualPrices[sym] = val;
+        saveState();
+        renderPortfolio();
+        renderMarketSidebar();
+      }
+    });
+  });
+
+  tbody.querySelectorAll("[data-open-chart]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedSymbol = btn.dataset.openChart;
+      switchView("market");
+    });
+  });
+
+  tbody.querySelectorAll("[data-open-note]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      ensureInWatchlist(btn.dataset.openNote);
+      selectedWatchlistSymbol = btn.dataset.openNote;
+      switchView("watchlist");
+    });
+  });
+}
+
+function renderTransactionsTable() {
+  const tbody = document.getElementById("tx-tbody");
+  const sorted = [...state.transactions].sort((a, b) => b.date.localeCompare(a.date));
+  if (!sorted.length) {
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:20px;">尚無交易紀錄</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = sorted
+    .map((tx) => {
+      const curr = getAssetCurrency(tx.symbol, tx.category);
+      const total = (Number(tx.qty) || 0) * (Number(tx.price) || 0);
+      const badgeCls = tx.type === "BUY" ? "badge-buy" : tx.type === "SELL" ? "badge-sell" : "badge-div";
+      const typeLabel = tx.type === "BUY" ? "買入" : tx.type === "SELL" ? "賣出" : "領息";
+      return `
+        <tr>
+          <td class="mono">${tx.date}</td>
+          <td><span class="badge ${badgeCls}">${typeLabel}</span></td>
+          <td><strong>${tx.name}</strong> <span class="mono" style="color:var(--text-muted);font-size:11px;">${tx.symbol}</span></td>
+          <td class="num mono">${Number(tx.qty).toLocaleString("en-US", { maximumFractionDigits: 4 })}</td>
+          <td class="num mono">${formatPrice(tx.price, curr)}</td>
+          <td class="num mono">${formatMoney(total, curr)}</td>
+          <td style="color:var(--text-muted);">${tx.note || "-"}</td>
+          <td class="actions-col">
+            <button class="btn btn-ghost btn-sm danger-text" data-del-tx="${tx.id}" title="刪除紀錄">✕</button>
+          </td>
+        </tr>`;
+    })
+    .join("");
+
+  tbody.querySelectorAll("[data-del-tx]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.transactions = state.transactions.filter((t) => t.id !== btn.dataset.delTx);
+      saveState();
+      renderPortfolio();
+    });
+  });
+}
+
+/* ---------- Market Data & Synthetic Fallback ---------- */
+function hashString(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function generateSyntheticCandles(symbol, days = 250) {
+  const asset = getAsset(symbol) || { basePrice: 100, category: "US" };
+  let seed = hashString(symbol);
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  const volScale =
+    asset.category === "CRYPTO" ? 0.032 : asset.category === "COMMODITY" ? 0.016 : 0.018;
+  const targetEnd = getEffectivePrice(symbol);
+  const targetPrev = asset.prevClose ?? targetEnd;
+  const rawCloses = [100];
+  for (let i = 1; i < days; i++) {
+    const drift = 0.0005;
+    const shock = (rand() - 0.485) * 2 * volScale;
+    rawCloses.push(Math.max(10, rawCloses[i - 1] * (1 + drift + shock)));
+  }
+
+  const ratio = targetEnd / rawCloses[rawCloses.length - 1];
+  const now = Math.floor(Date.now() / 1000);
+  const candles = [];
+
+  for (let i = 0; i < days; i++) {
+    const ts = now - (days - 1 - i) * 86400;
+    let c = rawCloses[i] * ratio;
+    if (i === days - 2) c = targetPrev;
+    if (i === days - 1) c = targetEnd;
+    const prev = i > 0 ? candles[i - 1].c : c * (1 - (rand() - 0.5) * volScale);
+    const o = prev * (1 + (rand() - 0.5) * volScale * 0.35);
+    const spread = Math.max(Math.abs(c - o), c * volScale * (0.4 + rand() * 0.8));
+    const h = Math.max(o, c) + spread * rand() * 0.7;
+    const l = Math.min(o, c) - spread * rand() * 0.7;
+    const v = Math.round((500000 + rand() * 2500000) * (asset.category === "CRYPTO" ? 15 : 1));
+    candles.push({
+      t: ts,
+      o: Number(o.toFixed(4)),
+      h: Number(h.toFixed(4)),
+      l: Number(l.toFixed(4)),
+      c: Number(c.toFixed(4)),
+      v,
+    });
+  }
+  return candles;
+}
+
+async function getCandlesForSymbol(symbol, rangeStr) {
+  const key = `${symbol}_${rangeStr}`;
+  if (historyCache[key]) return historyCache[key];
+
+  try {
+    const res = await fetch(`/api/history?symbol=${encodeURIComponent(symbol)}&range=${encodeURIComponent(rangeStr)}&interval=1d`);
+    if (res.ok) {
+      const data = await res.json();
+      if (data.candles && data.candles.length > 5) {
+        historyCache[key] = data.candles;
+        setLiveStatus(true);
+        const asset = getAsset(symbol);
+        if (asset && data.price) {
+          asset.basePrice = data.price;
+          if (data.prevClose) asset.prevClose = data.prevClose;
+        }
+        return data.candles;
+      }
+    }
+  } catch {
+    // fallback to synthetic
+  }
+
+  const daysMap = { "1mo": 22, "3mo": 66, "6mo": 130, "1y": 250 };
+  const full = generateSyntheticCandles(symbol, 250);
+  return full.slice(-(daysMap[rangeStr] || 66));
+}
+
+async function syncAllQuotes() {
+  const btn = document.getElementById("sync-quotes-btn");
+  btn.disabled = true;
+  btn.textContent = "同步中...";
+  try {
+    const symbols = state.assets.map((a) => a.symbol).join(",");
+    const res = await fetch(`/api/quotes?symbols=${encodeURIComponent(symbols)}`);
+    if (res.ok) {
+      const data = await res.json();
+      const quotes = data.quotes || {};
+      let updated = 0;
+      for (const asset of state.assets) {
+        if (quotes[asset.symbol]?.price) {
+          asset.basePrice = quotes[asset.symbol].price;
+          if (quotes[asset.symbol].prevClose) asset.prevClose = quotes[asset.symbol].prevClose;
+          updated++;
+        }
+      }
+      if (updated > 0) {
+        setLiveStatus(true);
+        saveState();
+        if (currentView === "portfolio") renderPortfolio();
+        if (currentView === "market") renderMarketView();
+      } else {
+        setLiveStatus(false);
+      }
+    } else {
+      setLiveStatus(false);
+    }
+  } catch {
+    setLiveStatus(false);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "↻ 同步報價";
+  }
+}
+
+function setLiveStatus(isLive) {
+  liveMode = isLive;
+  const pill = document.getElementById("data-status-pill");
+  const text = document.getElementById("data-status-text");
+  if (isLive) {
+    pill.classList.add("live");
+    text.textContent = "即時連線數據";
+  } else {
+    pill.classList.remove("live");
+    text.textContent = "離線模擬數據";
+  }
+}
+
+/* ---------- Technical Indicators ---------- */
+function calcSMA(candles, period) {
+  return candles.map((_, idx) => {
+    if (idx < period - 1) return null;
+    let sum = 0;
+    for (let i = idx - period + 1; i <= idx; i++) sum += candles[i].c;
+    return sum / period;
+  });
+}
+
+function calcRSI(candles, period = 14) {
+  const rsi = new Array(candles.length).fill(null);
+  if (candles.length <= period) return rsi;
+
+  let gains = 0;
+  let losses = 0;
+  for (let i = 1; i <= period; i++) {
+    const diff = candles[i].c - candles[i - 1].c;
+    if (diff >= 0) gains += diff;
+    else losses -= diff;
+  }
+
+  let avgGain = gains / period;
+  let avgLoss = losses / period;
+  rsi[period] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+
+  for (let i = period + 1; i < candles.length; i++) {
+    const diff = candles[i].c - candles[i - 1].c;
+    const g = diff > 0 ? diff : 0;
+    const l = diff < 0 ? -diff : 0;
+    avgGain = (avgGain * (period - 1) + g) / period;
+    avgLoss = (avgLoss * (period - 1) + l) / period;
+    rsi[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+  }
+  return rsi;
+}
+
+/* ---------- Market View & Canvas Chart ---------- */
+function renderMarketSidebar() {
+  const container = document.getElementById("market-list");
+  const groups = ["TW", "US", "CRYPTO", "COMMODITY"];
+
+  container.innerHTML = groups
+    .map((cat) => {
+      const items = state.assets.filter((a) => a.category === cat);
+      if (!items.length) return "";
+      return `
+        <div>
+          <div class="market-group-title">${CATEGORY_META[cat].label}</div>
+          ${items
+            .map((a) => {
+              const price = getEffectivePrice(a.symbol);
+              const chg = a.prevClose ? ((price - a.prevClose) / a.prevClose) * 100 : 0;
+              return `
+                <button class="market-item ${a.symbol === selectedSymbol ? "active" : ""}" data-select-sym="${a.symbol}">
+                  <div>
+                    <div class="market-item-name">${a.name}</div>
+                    <div class="market-item-sym mono">${a.symbol}</div>
+                  </div>
+                  <div class="market-item-right mono">
+                    <div>${formatPrice(price, a.currency)}</div>
+                    <div style="font-size:11px;" class="${pnlClass(chg)}">${formatPct(chg)}</div>
+                  </div>
+                </button>`;
+            })
+            .join("")}
+        </div>`;
+    })
+    .join("");
+
+  container.querySelectorAll("[data-select-sym]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedSymbol = btn.dataset.selectSym;
+      renderMarketView();
+    });
+  });
+}
+
+async function renderMarketView() {
+  renderMarketSidebar();
+  const asset = getAsset(selectedSymbol) || { symbol: selectedSymbol, name: selectedSymbol, category: "US", currency: "USD" };
+  document.getElementById("chart-asset-name").textContent = `${asset.name} (${asset.symbol})`;
+  document.getElementById("chart-asset-cat").textContent = CATEGORY_META[asset.category]?.label || asset.category;
+
+  const candles = await getCandlesForSymbol(selectedSymbol, chartRange);
+  activeCandles = candles;
+  hoverIndex = candles.length - 1;
+
+  const last = candles[candles.length - 1];
+  const prev = candles[candles.length - 2] || last;
+  const price = state.manualPrices[selectedSymbol] ?? last?.c ?? asset.basePrice;
+  const chgPct = prev?.c ? ((price - prev.c) / prev.c) * 100 : 0;
+
+  document.getElementById("chart-asset-price").textContent = formatPrice(price, asset.currency);
+  const chgEl = document.getElementById("chart-asset-change");
+  chgEl.textContent = `${formatPct(chgPct)} (日)`;
+  chgEl.className = `chart-change mono ${pnlClass(chgPct)}`;
+
+  drawCharts();
+  renderTechnicalInsights(candles, asset);
+}
+
+function drawCharts() {
+  const candles = activeCandles;
+  if (!candles.length) return;
+
+  const priceCanvas = document.getElementById("price-canvas");
+  const rsiCanvas = document.getElementById("rsi-canvas");
+  const showRSI = document.getElementById("toggle-rsi").checked;
+  document.getElementById("rsi-container").style.display = showRSI ? "block" : "none";
+
+  const showMA5 = document.getElementById("toggle-ma5").checked;
+  const showMA20 = document.getElementById("toggle-ma20").checked;
+  const showMA60 = document.getElementById("toggle-ma60").checked;
+
+  const ma5 = calcSMA(candles, 5);
+  const ma20 = calcSMA(candles, 20);
+  const ma60 = calcSMA(candles, 60);
+  const rsi = calcRSI(candles, 14);
+
+  const styles = getComputedStyle(document.body);
+  const upColor = styles.getPropertyValue("--up").trim();
+  const downColor = styles.getPropertyValue("--down").trim();
+  const borderColor = styles.getPropertyValue("--border").trim();
+  const mutedColor = styles.getPropertyValue("--text-muted").trim();
+  const accentColor = styles.getPropertyValue("--accent").trim();
+
+  // Setup HiDPI Price Canvas
+  const dpr = window.devicePixelRatio || 1;
+  const pw = priceCanvas.parentElement.clientWidth;
+  const ph = priceCanvas.parentElement.clientHeight;
+  priceCanvas.width = pw * dpr;
+  priceCanvas.height = ph * dpr;
+  const ctx = priceCanvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, pw, ph);
+
+  const pad = { top: 14, right: 64, bottom: 24, left: 10 };
+  const plotW = pw - pad.left - pad.right;
+  const volH = 54;
+  const priceH = ph - pad.top - pad.bottom - volH - 12;
+
+  let minP = Infinity;
+  let maxP = -Infinity;
+  let maxV = 1;
+  candles.forEach((c, i) => {
+    minP = Math.min(minP, c.l);
+    maxP = Math.max(maxP, c.h);
+    if (showMA5 && ma5[i]) { minP = Math.min(minP, ma5[i]); maxP = Math.max(maxP, ma5[i]); }
+    if (showMA20 && ma20[i]) { minP = Math.min(minP, ma20[i]); maxP = Math.max(maxP, ma20[i]); }
+    if (showMA60 && ma60[i]) { minP = Math.min(minP, ma60[i]); maxP = Math.max(maxP, ma60[i]); }
+    if (c.v > maxV) maxV = c.v;
+  });
+  const rangeP = maxP - minP || 1;
+  minP -= rangeP * 0.04;
+  maxP += rangeP * 0.04;
+
+  const xFor = (i) => pad.left + ((i + 0.5) / candles.length) * plotW;
+  const yFor = (p) => pad.top + ((maxP - p) / (maxP - minP)) * priceH;
+
+  // Grid lines & Y-axis labels
+  ctx.font = "11px 'JetBrains Mono', monospace";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  for (let g = 0; g <= 4; g++) {
+    const val = maxP - (g / 4) * (maxP - minP);
+    const y = pad.top + (g / 4) * priceH;
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(pw - pad.right, y);
+    ctx.stroke();
+
+    ctx.fillStyle = mutedColor;
+    ctx.fillText(val >= 1000 ? val.toFixed(0) : val.toFixed(2), pw - pad.right + 6, y);
+  }
+
+  // Volume bars
+  const volTop = pad.top + priceH + 12;
+  const stepW = plotW / candles.length;
+  const barW = Math.max(2, stepW * 0.65);
+
+  candles.forEach((c, i) => {
+    const x = xFor(i);
+    const isUp = c.c >= c.o;
+    const vh = (c.v / maxV) * volH;
+    ctx.fillStyle = isUp ? upColor : downColor;
+    ctx.globalAlpha = 0.28;
+    ctx.fillRect(x - barW / 2, volTop + volH - vh, barW, vh);
+    ctx.globalAlpha = 1;
+  });
+
+  // Price Candles or Line
+  if (chartType === "candle") {
+    candles.forEach((c, i) => {
+      const x = xFor(i);
+      const isUp = c.c >= c.o;
+      ctx.strokeStyle = isUp ? upColor : downColor;
+      ctx.fillStyle = isUp ? upColor : downColor;
+      ctx.lineWidth = 1.2;
+
+      ctx.beginPath();
+      ctx.moveTo(x, yFor(c.h));
+      ctx.lineTo(x, yFor(c.l));
+      ctx.stroke();
+
+      const yO = yFor(c.o);
+      const yC = yFor(c.c);
+      const top = Math.min(yO, yC);
+      const height = Math.max(1.5, Math.abs(yC - yO));
+      ctx.fillRect(x - barW / 2, top, barW, height);
+    });
+  } else {
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    candles.forEach((c, i) => {
+      const x = xFor(i);
+      const y = yFor(c.c);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+
+  // Moving Averages
+  const drawLine = (arr, color) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    let started = false;
+    arr.forEach((v, i) => {
+      if (v == null) return;
+      const x = xFor(i);
+      const y = yFor(v);
+      if (!started) { ctx.moveTo(x, y); started = true; }
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  };
+
+  if (showMA5) drawLine(ma5, "#f59e0b");
+  if (showMA20) drawLine(ma20, "#2563eb");
+  if (showMA60) drawLine(ma60, "#10b981");
+
+  // Crosshair & Hover Bar
+  const idx = hoverIndex >= 0 && hoverIndex < candles.length ? hoverIndex : candles.length - 1;
+  const hc = candles[idx];
+  const hx = xFor(idx);
+  ctx.strokeStyle = mutedColor;
+  ctx.setLineDash([4, 4]);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(hx, pad.top);
+  ctx.lineTo(hx, ph - pad.bottom);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const dateStr = new Date(hc.t * 1000).toISOString().slice(0, 10);
+  const ma5Str = ma5[idx] ? `MA5:${ma5[idx].toFixed(2)}` : "";
+  const ma20Str = ma20[idx] ? `MA20:${ma20[idx].toFixed(2)}` : "";
+  const rsiStr = rsi[idx] ? `RSI:${rsi[idx].toFixed(1)}` : "";
+  document.getElementById("ohlc-hover-bar").textContent =
+    `${dateStr}  開:${hc.o.toFixed(2)}  高:${hc.h.toFixed(2)}  低:${hc.l.toFixed(2)}  收:${hc.c.toFixed(2)}  ${ma5Str}  ${ma20Str}  ${rsiStr}`;
+
+  // Draw RSI Canvas
+  if (showRSI) {
+    const rw = rsiCanvas.parentElement.clientWidth;
+    const rh = rsiCanvas.parentElement.clientHeight - 8;
+    rsiCanvas.width = rw * dpr;
+    rsiCanvas.height = rh * dpr;
+    const rctx = rsiCanvas.getContext("2d");
+    rctx.scale(dpr, dpr);
+    rctx.clearRect(0, 0, rw, rh);
+
+    const ryFor = (val) => 8 + ((100 - val) / 100) * (rh - 18);
+    // 70 / 30 threshold lines
+    [30, 70].forEach((lvl) => {
+      const y = ryFor(lvl);
+      rctx.strokeStyle = borderColor;
+      rctx.setLineDash([3, 3]);
+      rctx.beginPath();
+      rctx.moveTo(pad.left, y);
+      rctx.lineTo(rw - pad.right, y);
+      rctx.stroke();
+      rctx.setLineDash([]);
+      rctx.fillStyle = mutedColor;
+      rctx.font = "10px 'JetBrains Mono', monospace";
+      rctx.fillText(String(lvl), rw - pad.right + 6, y + 3);
+    });
+
+    rctx.strokeStyle = "#f59e0b";
+    rctx.lineWidth = 1.5;
+    rctx.beginPath();
+    let started = false;
+    rsi.forEach((v, i) => {
+      if (v == null) return;
+      const x = xFor(i);
+      const y = ryFor(v);
+      if (!started) { rctx.moveTo(x, y); started = true; }
+      else rctx.lineTo(x, y);
+    });
+    rctx.stroke();
+  }
+}
+
+function renderTechnicalInsights(candles, asset) {
+  const container = document.getElementById("technical-insights");
+  if (candles.length < 20) {
+    container.innerHTML = `<div class="insight-card"><h3>資料不足</h3><p>需要至少 20 根 K 線才能計算均線與 RSI 趨勢。</p></div>`;
+    return;
+  }
+  const ma5 = calcSMA(candles, 5);
+  const ma20 = calcSMA(candles, 20);
+  const rsi = calcRSI(candles, 14);
+  const lastIdx = candles.length - 1;
+  const close = candles[lastIdx].c;
+  const m5 = ma5[lastIdx];
+  const m20 = ma20[lastIdx];
+  const r14 = rsi[lastIdx] ?? 50;
+
+  let trendTitle = "盤整觀察中";
+  let trendDesc = "短期均線與月線糾結，建議等待明確方向再動作。";
+  if (close > m5 && m5 > m20) {
+    trendTitle = "多頭排列（偏強）";
+    trendDesc = `${asset.name} 目前站穩 5 日線與 20 日月線之上，短中期趨勢偏多，可留意拉回均線時的支撐。`;
+  } else if (close < m5 && m5 < m20) {
+    trendTitle = "空頭排列（偏弱）";
+    trendDesc = `價格位於 5 日線與 20 日月線之下，短線賣壓較重，新手建議先觀察止跌訊號再分批承接。`;
+  }
+
+  let rsiTitle = `RSI(14) = ${r14.toFixed(1)}（中性區間）`;
+  let rsiDesc = "目前多空力道均衡，沒有明顯過熱或超賣現象。";
+  if (r14 >= 70) {
+    rsiTitle = `RSI(14) = ${r14.toFixed(1)}（短線過熱區）`;
+    rsiDesc = "數值高於 70 代表近期漲勢較急，追高風險增加，可留意是否出現獲利了結回檔。";
+  } else if (r14 <= 30) {
+    rsiTitle = `RSI(14) = ${r14.toFixed(1)}（超賣觀察區）`;
+    rsiDesc = "數值低於 30 代表近期跌深，市場情緒偏恐慌，長線投資人可開始留意分批價值區。";
+  }
+
+  const dist20 = ((close - m20) / m20) * 100;
+  container.innerHTML = `
+    <div class="insight-card">
+      <h3>均線趨勢：${trendTitle}</h3>
+      <p>${trendDesc}</p>
+    </div>
+    <div class="insight-card">
+      <h3>動能指標：${rsiTitle}</h3>
+      <p>${rsiDesc}</p>
+    </div>
+    <div class="insight-card">
+      <h3>月線乖離率：${formatPct(dist20)}</h3>
+      <p>目前價格與 20 日均線 (${m20.toFixed(2)}) 的距離為 ${formatPct(dist20)}。乖離過大時通常容易向均線收斂。</p>
+    </div>
+  `;
+}
+
+/* ---------- Watchlist & Notes ---------- */
+function ensureInWatchlist(symbol) {
+  if (state.watchlist.some((w) => w.symbol === symbol)) return;
+  const asset = getAsset(symbol);
+  state.watchlist.unshift({
+    symbol,
+    name: asset?.name || symbol,
+    category: asset?.category || "US",
+    tag: "波段觀察",
+    targetBuy: "",
+    targetSell: "",
+    thesis: "",
+    risks: "",
+  });
+  saveState();
+}
+
+function renderWatchlist() {
+  const container = document.getElementById("watchlist-items");
+  const filtered = state.watchlist.filter(
+    (w) => watchlistFilter === "ALL" || w.category === watchlistFilter
+  );
+
+  if (!filtered.length) {
+    container.innerHTML = `<div style="color:var(--text-muted);text-align:center;padding:24px;">此分類目前沒有觀察標的</div>`;
+  } else {
+    container.innerHTML = filtered
+      .map((w) => {
+        const price = getEffectivePrice(w.symbol);
+        const curr = getAssetCurrency(w.symbol, w.category);
+        return `
+          <div class="wl-card ${w.symbol === selectedWatchlistSymbol ? "active" : ""}" data-wl-sym="${w.symbol}">
+            <div class="wl-card-top">
+              <strong>${w.name} <span class="mono" style="font-size:12px;color:var(--text-muted);">${w.symbol}</span></strong>
+              <span class="badge">${w.tag}</span>
+            </div>
+            <div class="wl-card-meta">
+              <span>${CATEGORY_META[w.category]?.label || w.category}</span>
+              <span class="mono">現價 ${formatPrice(price, curr)}</span>
+            </div>
+          </div>`;
+      })
+      .join("");
+  }
+
+  container.querySelectorAll("[data-wl-sym]").forEach((el) => {
+    el.addEventListener("click", () => {
+      selectedWatchlistSymbol = el.dataset.wlSym;
+      renderWatchlist();
+    });
+  });
+
+  const active = state.watchlist.find((w) => w.symbol === selectedWatchlistSymbol) || state.watchlist[0];
+  if (active) {
+    selectedWatchlistSymbol = active.symbol;
+    document.getElementById("note-editor-title").textContent = `${active.name} (${active.symbol}) — 投資筆記`;
+    document.getElementById("note-tag").value = active.tag || "長期核心";
+    document.getElementById("note-target-buy").value = active.targetBuy ?? "";
+    document.getElementById("note-target-sell").value = active.targetSell ?? "";
+    document.getElementById("note-thesis").value = active.thesis || "";
+    document.getElementById("note-risks").value = active.risks || "";
+    document.getElementById("note-save-status").textContent = "編輯完成後點擊儲存即可寫入本機紀錄";
+  }
+}
+
+/* ---------- Navigation & Events ---------- */
+function switchView(viewName) {
+  currentView = viewName;
+  document.querySelectorAll(".nav-tab").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.view === viewName);
+  });
+  document.querySelectorAll(".view").forEach((sec) => {
+    sec.classList.toggle("active", sec.id === `view-${viewName}`);
+  });
+  if (viewName === "portfolio") renderPortfolio();
+  if (viewName === "market") renderMarketView();
+  if (viewName === "watchlist") renderWatchlist();
+}
+
+function initSuggestions() {
+  const dl = document.getElementById("symbol-suggestions");
+  dl.innerHTML = state.assets
+    .map((a) => `<option value="${a.symbol}">${a.name} (${CATEGORY_META[a.category].label})</option>`)
+    .join("");
+}
+
+function applySettingsToDOM() {
+  document.body.dataset.theme = state.settings.theme;
+  document.body.dataset.colorMode = state.settings.colorMode;
+  document.getElementById("color-mode-btn").textContent =
+    state.settings.colorMode === "tw" ? "紅漲綠跌" : "綠漲紅跌";
+  document.getElementById("fx-rate-input").value = state.settings.fxRate;
+  document.querySelectorAll("[data-currency]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.currency === state.settings.displayCurrency);
+  });
+}
+
+function bindEvents() {
+  document.querySelectorAll(".nav-tab").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+
+  document.getElementById("theme-toggle-btn").addEventListener("click", () => {
+    state.settings.theme = state.settings.theme === "light" ? "dark" : "light";
+    saveState();
+    applySettingsToDOM();
+    if (currentView === "market") drawCharts();
+  });
+
+  document.getElementById("color-mode-btn").addEventListener("click", () => {
+    state.settings.colorMode = state.settings.colorMode === "tw" ? "us" : "tw";
+    saveState();
+    applySettingsToDOM();
+    if (currentView === "portfolio") renderPortfolio();
+    if (currentView === "market") renderMarketView();
+  });
+
+  document.querySelectorAll("[data-currency]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.settings.displayCurrency = btn.dataset.currency;
+      saveState();
+      applySettingsToDOM();
+      renderPortfolio();
+    });
+  });
+
+  document.getElementById("fx-rate-input").addEventListener("change", (e) => {
+    const val = parseFloat(e.target.value);
+    if (val > 0) {
+      state.settings.fxRate = val;
+      saveState();
+      renderPortfolio();
+    }
+  });
+
+  document.getElementById("sync-quotes-btn").addEventListener("click", syncAllQuotes);
+
+  // Transaction form
+  document.getElementById("tx-date").value = new Date().toISOString().slice(0, 10);
+  document.getElementById("tx-category").addEventListener("change", (e) => {
+    document.getElementById("tx-price-curr").textContent = e.target.value === "TW" ? "TWD" : "USD";
+  });
+
+  document.getElementById("tx-symbol").addEventListener("change", (e) => {
+    const asset = getAsset(e.target.value.trim().toUpperCase()) || getAsset(e.target.value.trim());
+    if (asset) {
+      document.getElementById("tx-name").value = asset.name;
+      document.getElementById("tx-category").value = asset.category;
+      document.getElementById("tx-price-curr").textContent = asset.currency;
+      document.getElementById("tx-price").value = getEffectivePrice(asset.symbol);
+    }
+  });
+
+  document.getElementById("tx-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const symbol = document.getElementById("tx-symbol").value.trim().toUpperCase();
+    const name = document.getElementById("tx-name").value.trim();
+    const category = document.getElementById("tx-category").value;
+    const type = document.getElementById("tx-type").value;
+    const date = document.getElementById("tx-date").value;
+    const qty = parseFloat(document.getElementById("tx-qty").value);
+    const price = parseFloat(document.getElementById("tx-price").value);
+    const note = document.getElementById("tx-note").value.trim();
+
+    if (!getAsset(symbol)) {
+      state.assets.push({
+        symbol,
+        name,
+        category,
+        currency: category === "TW" ? "TWD" : "USD",
+        basePrice: price,
+        prevClose: price,
+      });
+      initSuggestions();
+    }
+
+    state.transactions.push({
+      id: `tx-${Date.now()}`,
+      date,
+      type,
+      symbol,
+      name,
+      category,
+      qty,
+      price,
+      note,
+    });
+    saveState();
+    e.target.reset();
+    document.getElementById("tx-date").value = new Date().toISOString().slice(0, 10);
+    renderPortfolio();
+  });
+
+  // Export / Import / Reset
+  document.getElementById("export-json-btn").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `investflow-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById("import-json-input").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(reader.result);
+        state = { ...createDefaultState(), ...parsed };
+        saveState();
+        applySettingsToDOM();
+        initSuggestions();
+        renderPortfolio();
+      } catch {
+        alert("匯入失敗：JSON 格式不正確");
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  document.getElementById("reset-demo-btn").addEventListener("click", () => {
+    if (confirm("確定要重設為初始範例資料嗎？目前的紀錄將會被覆蓋。")) {
+      state = createDefaultState();
+      saveState();
+      applySettingsToDOM();
+      initSuggestions();
+      renderPortfolio();
+    }
+  });
+
+  // Market controls
+  document.querySelectorAll("#timeframe-group .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#timeframe-group .seg-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      chartRange = btn.dataset.range;
+      renderMarketView();
+    });
+  });
+
+  document.querySelectorAll("#chart-type-group .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#chart-type-group .seg-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      chartType = btn.dataset.type;
+      drawCharts();
+    });
+  });
+
+  ["toggle-ma5", "toggle-ma20", "toggle-ma60", "toggle-rsi"].forEach((id) => {
+    document.getElementById(id).addEventListener("change", drawCharts);
+  });
+
+  document.getElementById("add-custom-symbol-btn").addEventListener("click", () => {
+    const input = document.getElementById("custom-symbol-input");
+    const sym = input.value.trim().toUpperCase();
+    if (!sym) return;
+    if (!getAsset(sym)) {
+      const cat = sym.endsWith(".TW") ? "TW" : sym.includes("BTC") ? "CRYPTO" : sym.includes("=F") ? "COMMODITY" : "US";
+      state.assets.push({
+        symbol: sym,
+        name: sym,
+        category: cat,
+        currency: cat === "TW" ? "TWD" : "USD",
+        basePrice: 100,
+        prevClose: 100,
+      });
+      saveState();
+      initSuggestions();
+    }
+    selectedSymbol = sym;
+    input.value = "";
+    renderMarketView();
+  });
+
+  document.getElementById("price-canvas").addEventListener("mousemove", (e) => {
+    if (!activeCandles.length) return;
+    const rect = e.target.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const plotW = rect.width - 74;
+    const rel = Math.max(0, Math.min(1, (x - 10) / plotW));
+    hoverIndex = Math.min(activeCandles.length - 1, Math.floor(rel * activeCandles.length));
+    drawCharts();
+  });
+
+  document.getElementById("jump-to-note-btn").addEventListener("click", () => {
+    ensureInWatchlist(selectedSymbol);
+    selectedWatchlistSymbol = selectedSymbol;
+    switchView("watchlist");
+  });
+
+  // Watchlist events
+  document.querySelectorAll("#watchlist-filters .pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#watchlist-filters .pill").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      watchlistFilter = btn.dataset.filter;
+      renderWatchlist();
+    });
+  });
+
+  document.getElementById("watchlist-add-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const symbol = document.getElementById("wl-symbol").value.trim().toUpperCase();
+    const name = document.getElementById("wl-name").value.trim();
+    const category = document.getElementById("wl-cat").value;
+    if (!state.watchlist.some((w) => w.symbol === symbol)) {
+      state.watchlist.unshift({
+        symbol,
+        name,
+        category,
+        tag: "波段觀察",
+        targetBuy: "",
+        targetSell: "",
+        thesis: "",
+        risks: "",
+      });
+    }
+    if (!getAsset(symbol)) {
+      state.assets.push({
+        symbol,
+        name,
+        category,
+        currency: category === "TW" ? "TWD" : "USD",
+        basePrice: 100,
+        prevClose: 100,
+      });
+      initSuggestions();
+    }
+    selectedWatchlistSymbol = symbol;
+    saveState();
+    e.target.reset();
+    renderWatchlist();
+  });
+
+  document.getElementById("note-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const item = state.watchlist.find((w) => w.symbol === selectedWatchlistSymbol);
+    if (!item) return;
+    item.tag = document.getElementById("note-tag").value;
+    item.targetBuy = document.getElementById("note-target-buy").value;
+    item.targetSell = document.getElementById("note-target-sell").value;
+    item.thesis = document.getElementById("note-thesis").value;
+    item.risks = document.getElementById("note-risks").value;
+    saveState();
+    document.getElementById("note-save-status").textContent = "已儲存筆記 ✓";
+    renderWatchlist();
+  });
+
+  document.getElementById("note-delete-btn").addEventListener("click", () => {
+    state.watchlist = state.watchlist.filter((w) => w.symbol !== selectedWatchlistSymbol);
+    selectedWatchlistSymbol = state.watchlist[0]?.symbol || "";
+    saveState();
+    renderWatchlist();
+  });
+
+  document.getElementById("note-view-chart-btn").addEventListener("click", () => {
+    if (selectedWatchlistSymbol) {
+      selectedSymbol = selectedWatchlistSymbol;
+      switchView("market");
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    if (currentView === "market") drawCharts();
+  });
+}
+
+/* ---------- Init ---------- */
+applySettingsToDOM();
+initSuggestions();
+bindEvents();
+renderPortfolio();
+syncAllQuotes();
