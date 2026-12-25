@@ -28,7 +28,8 @@ DATA_FILE = BASE_DIR / "data" / "daily-reports.json"
 OUT_FILE = BASE_DIR / "public" / "daily-reports.json"
 
 SEC_HEADERS = {
-    "User-Agent": "InvestFlowResearchTracker/1.0 (https://github.com/mouse6509/my-workspace)",
+    "User-Agent": "InvestFlowPersonalTracker mouse6509@gmail.com",
+    "Accept": "application/json, text/xml, */*",
     "Accept-Encoding": "identity",
 }
 STD_HEADERS = {
