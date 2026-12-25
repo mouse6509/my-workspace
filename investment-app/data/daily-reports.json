@@ -1,14 +1,15 @@
 {
-  "updatedAt": "2026-12-25T19:55:25.493849+00:00",
+  "updatedAt": "2026-12-25T19:56:47.707513+00:00",
   "reports": [
     {
       "date": "2026-12-24",
-      "generatedAt": "2026-12-25T19:55:25.493849+00:00",
+      "generatedAt": "2026-12-25T19:56:47.707513+00:00",
       "summary": [
         "美股大盤格局偏多（Risk-On）：SPY 收 740.23 (+0.79%)、QQQ 收 680.84 (+0.53%)，VIX 恐慌指數報 14.82 (-5.48%)。",
         "盤面領漲權值／板塊：MSFT(+1.40%)、GOOGL(+1.21%)、XLF(+1.04%)。",
         "盤面相對偏弱標的：AMD(-1.34%)、SMH(-0.67%)。",
         "避險與利率連動：長天期美債 TLT -0.28%；黃金 GLD +0.34%。",
+        "SEC EDGAR 近期追蹤到 16 筆科技權值股內部人／大股東申報（其中公開市場買進 0 筆、賣出 10 筆），皆可點擊來源檢視原始文件。",
         "CFTC 最新期貨大戶籌碼：ES 資產管理機構淨部位 +899,685 口、NQ 資產管理機構淨部位 +74,413 口。"
       ],
       "benchmarks": [
@@ -367,8 +368,266 @@
           "signal": "量價平穩"
         }
       ],
-      "secInsiders": [],
-      "secFunds13F": [],
+      "secInsiders": [
+        {
+          "ticker": "AAPL",
+          "company": "Apple",
+          "form": "4",
+          "filingDate": "2026-12-23",
+          "insider": "Newstead Jennifer",
+          "role": "SVP, GC and Government Affairs",
+          "action": "公開市場賣出 (S)",
+          "shares": 2480,
+          "estValueUsd": 855699.0,
+          "sourceName": "SEC EDGAR",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/320193/000114036126049485/xslF345X06/form4.xml"
+        },
+        {
+          "ticker": "META",
+          "company": "Meta",
+          "form": "4",
+          "filingDate": "2026-12-23",
+          "insider": "Olivan Javier",
+          "role": "Chief Operating Officer",
+          "action": "公開市場賣出 (S)",
+          "shares": 1466,
+          "estValueUsd": 1062850.0,
+          "sourceName": "SEC EDGAR",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1326801/000095010326019780/xslF345X06/ownership.xml"
+        },
+        {
+          "ticker": "AVGO",
+          "company": "Broadcom",
+          "form": "4",
+          "filingDate": "2026-12-23",
+          "insider": "O'Toole Amie Thuener",
+          "role": "Chief Financial Officer",
+          "action": "公開市場賣出 (S)",
+          "shares": 787,
+          "estValueUsd": 310228.0,
+          "sourceName": "SEC EDGAR",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1730168/000173016826000104/xslF345X06/wk-form4_1798070586.xml"
+        },
+        {
+          "ticker": "AVGO",
+          "company": "Broadcom",
+          "form": "4",
+          "filingDate": "2026-12-23",
+          "insider": "TAN HOCK E",
+          "role": "President and CEO",
+          "action": "公開市場賣出 (S)",
+          "shares": 43836,
+          "estValueUsd": 17212647.0,
+          "sourceName": "SEC EDGAR",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1730168/000173016826000102/xslF345X06/wk-form4_1798068837.xml"
+        },
+        {
+          "ticker": "TSLA",
+          "company": "Tesla",
+          "form": "4",
+          "filingDate": "2026-12-18",
+          "insider": "Taneja Vaibhav",
+          "role": "Chief Financial Officer",
+          "action": "股權變動/授予 (M)",
+          "shares": 0,
+          "estValueUsd": 0.0,
+          "sourceName": "SEC EDGAR",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1318605/000110465926139278/xslF345X06/tm2632077-2_4seq1.xml"
+        },
+        {
+          "ticker": "AAPL",
+          "company": "Apple",
+          "form": "4",
+          "filingDate": "2026-12-17",
+          "insider": "Borders Ben",
+          "role": "Principal Accounting Officer",
+          "action": "公開市場賣出 (S)",
+          "shares": 114,
+          "estValueUsd": 37237.0,
+          "sourceName": "SEC EDGAR",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/320193/000114036126048649/xslF345X06/form4.xml"
+        },
+        {
+          "ticker": "GOOGL",
+          "company": "Alphabet",
+          "form": "4",
+          "filingDate": "2026-12-17",
+          "insider": "ARNOLD FRANCES",
+          "role": "董事",
+          "action": "股權變動/授予 (A)",
+          "shares": 0,
+          "estValueUsd": 0.0,
+          "sourceName": "SEC EDGAR",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1652044/000119312526501737/xslF345X06/ownership.xml"
+        },
+        {
+          "ticker": "GOOGL",
+          "company": "Alphabet",
+          "form": "4",
+          "filingDate": "2026-12-17",
+          "insider": "Shriram Kavitark Ram",
+          "role": "董事",
+          "action": "股權變動/授予 (A)",
+          "shares": 0,
+          "estValueUsd": 0.0,
+          "sourceName": "SEC EDGAR",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1652044/000119312526501733/xslF345X06/ownership.xml"
+        },
+        {
+          "ticker": "NVDA",
+          "company": "NVIDIA",
+          "form": "4",
+          "filingDate": "2026-12-16",
+          "insider": "Teter Timothy S.",
+          "role": "EVP, General Counsel and Sec",
+          "action": "公開市場賣出 (S)",
+          "shares": 30463,
+          "estValueUsd": 3915375.0,
+          "sourceName": "SEC EDGAR",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1045810/000169684126000022/xslF345X06/wk-form4_1797458686.xml"
+        },
+        {
+          "ticker": "META",
+          "company": "Meta",
+          "form": "4",
+          "filingDate": "2026-12-16",
+          "insider": "Olivan Javier",
+          "role": "Chief Operating Officer",
+          "action": "公開市場賣出 (S)",
+          "shares": 1466,
+          "estValueUsd": 1006878.0,
+          "sourceName": "SEC EDGAR",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1326801/000095010326019375/xslF345X06/ownership.xml"
+        },
+        {
+          "ticker": "TSLA",
+          "company": "Tesla",
+          "form": "4",
+          "filingDate": "2026-12-16",
+          "insider": "Zhu Xiaotong",
+          "role": "SVP",
+          "action": "公開市場賣出 (S)",
+          "shares": 32970,
+          "estValueUsd": 12023046.0,
+          "sourceName": "SEC EDGAR",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1318605/000110465926137966/xslF345X06/tm2632077-1_4seq1.xml"
+        },
+        {
+          "ticker": "MSFT",
+          "company": "Microsoft",
+          "form": "4",
+          "filingDate": "2026-12-15",
+          "insider": "Jolla Alice L.",
+          "role": "Chief Accounting Officer",
+          "action": "股權變動/授予 (F)",
+          "shares": 0,
+          "estValueUsd": 0.0,
+          "sourceName": "SEC EDGAR",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/789019/000078901926000292/xslF345X06/form4.xml"
+        },
+        {
+          "ticker": "MSFT",
+          "company": "Microsoft",
+          "form": "4",
+          "filingDate": "2026-12-15",
+          "insider": "Coleman Amy",
+          "role": "EVP, Chief Human Resources Off",
+          "action": "股權變動/授予 (F)",
+          "shares": 0,
+          "estValueUsd": 0.0,
+          "sourceName": "SEC EDGAR",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/789019/000078901926000291/xslF345X06/form4.xml"
+        },
+        {
+          "ticker": "NVDA",
+          "company": "NVIDIA",
+          "form": "4",
+          "filingDate": "2026-12-11",
+          "insider": "GAWEL SCOTT",
+          "role": "Principal Accounting Officer",
+          "action": "股權變動/授予 (F)",
+          "shares": 0,
+          "estValueUsd": 0.0,
+          "sourceName": "SEC EDGAR",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1045810/000124382126000011/xslF345X06/wk-form4_1797026742.xml"
+        },
+        {
+          "ticker": "AMZN",
+          "company": "Amazon",
+          "form": "4",
+          "filingDate": "2026-12-03",
+          "insider": "Herrington Douglas J",
+          "role": "CEO Worldwide Amazon Stores",
+          "action": "公開市場賣出 (S)",
+          "shares": 1000,
+          "estValueUsd": 254520.0,
+          "sourceName": "SEC EDGAR",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1018724/000101872426000060/xslF345X06/wk-form4_1796333012.xml"
+        },
+        {
+          "ticker": "AMZN",
+          "company": "Amazon",
+          "form": "4",
+          "filingDate": "2026-11-24",
+          "insider": "Jassy Andrew R",
+          "role": "President and CEO",
+          "action": "公開市場賣出 (S)",
+          "shares": 20000,
+          "estValueUsd": 5126831.0,
+          "sourceName": "SEC EDGAR",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1018724/000137454526000012/xslF345X06/wk-form4_1795563957.xml"
+        }
+      ],
+      "secFunds13F": [
+        {
+          "fund": "Berkshire Hathaway (巴菲特)",
+          "form": "13F-HR",
+          "filingDate": "2026-11-16",
+          "reportPeriod": "2026-09-30",
+          "sourceName": "SEC EDGAR 13F",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1067983/000119312526463399/0001193125-26-463399-index.htm"
+        },
+        {
+          "fund": "Bridgewater Associates (橋水)",
+          "form": "13F-HR",
+          "filingDate": "2026-11-16",
+          "reportPeriod": "2026-09-30",
+          "sourceName": "SEC EDGAR 13F",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1350694/000135069426000004/0001350694-26-000004-index.htm"
+        },
+        {
+          "fund": "Citadel Advisors",
+          "form": "13F-HR",
+          "filingDate": "2026-11-16",
+          "reportPeriod": "2026-09-30",
+          "sourceName": "SEC EDGAR 13F",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1423053/000110465926128228/0001104659-26-128228-index.htm"
+        },
+        {
+          "fund": "Point72 Asset Management",
+          "form": "13F-HR",
+          "filingDate": "2026-11-16",
+          "reportPeriod": "2026-09-30",
+          "sourceName": "SEC EDGAR 13F",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1603466/000091957426008126/0000919574-26-008126-index.htm"
+        },
+        {
+          "fund": "ARK Investment (木頭姐)",
+          "form": "13F-HR",
+          "filingDate": "2026-11-13",
+          "reportPeriod": "2026-09-30",
+          "sourceName": "SEC EDGAR 13F",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1697748/000110465926126785/0001104659-26-126785-index.htm"
+        },
+        {
+          "fund": "Scion Asset Management (大賣空)",
+          "form": "13F-HR",
+          "filingDate": "2025-11-03",
+          "reportPeriod": "2025-09-30",
+          "sourceName": "SEC EDGAR 13F",
+          "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1649339/000164933925000007/0001649339-25-000007-index.htm"
+        }
+      ],
       "cftcCot": [
         {
           "market": "小 S&P 500 期貨 (ES)",
