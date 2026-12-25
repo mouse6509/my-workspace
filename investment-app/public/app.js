@@ -516,27 +516,33 @@ function generateSyntheticCandles(symbol, days = 250) {
   return candles;
 }
 
+function isStaticHost() {
+  return location.hostname.endsWith("github.io") || location.protocol === "file:";
+}
+
 async function getCandlesForSymbol(symbol, rangeStr) {
   const key = `${symbol}_${rangeStr}`;
   if (historyCache[key]) return historyCache[key];
 
-  try {
-    const res = await fetch(`/api/history?symbol=${encodeURIComponent(symbol)}&range=${encodeURIComponent(rangeStr)}&interval=1d`);
-    if (res.ok) {
-      const data = await res.json();
-      if (data.candles && data.candles.length > 5) {
-        historyCache[key] = data.candles;
-        setLiveStatus(true);
-        const asset = getAsset(symbol);
-        if (asset && data.price) {
-          asset.basePrice = data.price;
-          if (data.prevClose) asset.prevClose = data.prevClose;
+  if (!isStaticHost()) {
+    try {
+      const res = await fetch(`/api/history?symbol=${encodeURIComponent(symbol)}&range=${encodeURIComponent(rangeStr)}&interval=1d`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.candles && data.candles.length > 5) {
+          historyCache[key] = data.candles;
+          setLiveStatus(true);
+          const asset = getAsset(symbol);
+          if (asset && data.price) {
+            asset.basePrice = data.price;
+            if (data.prevClose) asset.prevClose = data.prevClose;
+          }
+          return data.candles;
         }
-        return data.candles;
       }
+    } catch {
+      // fallback to synthetic
     }
-  } catch {
-    // fallback to synthetic
   }
 
   const daysMap = { "1mo": 22, "3mo": 66, "6mo": 130, "1y": 250 };
@@ -549,6 +555,24 @@ async function syncAllQuotes() {
   btn.disabled = true;
   btn.textContent = "同步中...";
   try {
+    if (isStaticHost()) {
+      const cgRes = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true");
+      if (cgRes.ok) {
+        const cg = await cgRes.json();
+        const btc = state.assets.find((a) => a.symbol === "BTC-USD");
+        if (btc && cg.bitcoin?.usd) {
+          btc.basePrice = cg.bitcoin.usd;
+          const chg = cg.bitcoin.usd_24h_change || 0;
+          btc.prevClose = Number((cg.bitcoin.usd / (1 + chg / 100)).toFixed(2));
+          setLiveStatus(true);
+          saveState();
+          if (currentView === "portfolio") renderPortfolio();
+          if (currentView === "market") renderMarketView();
+        }
+      }
+      return;
+    }
+
     const symbols = state.assets.map((a) => a.symbol).join(",");
     const res = await fetch(`/api/quotes?symbols=${encodeURIComponent(symbols)}`);
     if (res.ok) {
@@ -1231,15 +1255,27 @@ function bindEvents() {
     renderMarketView();
   });
 
-  document.getElementById("price-canvas").addEventListener("mousemove", (e) => {
+  const updateHoverFromClientX = (clientX) => {
     if (!activeCandles.length) return;
-    const rect = e.target.getBoundingClientRect();
-    const x = e.clientX - rect.left;
+    const canvas = document.getElementById("price-canvas");
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
     const plotW = rect.width - 74;
     const rel = Math.max(0, Math.min(1, (x - 10) / plotW));
     hoverIndex = Math.min(activeCandles.length - 1, Math.floor(rel * activeCandles.length));
     drawCharts();
+  };
+
+  document.getElementById("price-canvas").addEventListener("mousemove", (e) => {
+    updateHoverFromClientX(e.clientX);
   });
+
+  document.getElementById("price-canvas").addEventListener("touchmove", (e) => {
+    if (e.touches && e.touches[0]) {
+      e.preventDefault();
+      updateHoverFromClientX(e.touches[0].clientX);
+    }
+  }, { passive: false });
 
   document.getElementById("jump-to-note-btn").addEventListener("click", () => {
     ensureInWatchlist(selectedSymbol);

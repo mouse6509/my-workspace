@@ -881,8 +881,30 @@ input:focus, select:focus, textarea:focus {
 }
 
 @media (max-width: 640px) {
-  .topbar { padding: 12px 14px; }
+  .topbar {
+    padding: 10px 14px;
+    gap: 10px;
+  }
+  .nav-tabs {
+    width: 100%;
+    overflow-x: auto;
+  }
+  .nav-tab {
+    flex: 1;
+    white-space: nowrap;
+    text-align: center;
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+  .topbar-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
   .main-content { padding: 14px; }
   .kpi-grid { grid-template-columns: 1fr; }
   .form-row, .form-row.three-col { grid-template-columns: 1fr; }
+  .allocation-body { justify-content: center; }
+  .canvas-container { height: 260px; }
+  .rsi-container { height: 95px; }
+  .watchlist-add-form { grid-template-columns: 1fr; }
 }
