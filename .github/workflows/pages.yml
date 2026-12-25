@@ -30,6 +30,7 @@ jobs:
         run: |
           python3 -m pip install --quiet yfinance
           python3 investment-app/scripts/update_market_data.py
+          sed -i "s/?v=dev/?v=${{ github.run_number }}/g" investment-app/public/index.html
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
