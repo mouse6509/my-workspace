@@ -1,0 +1,545 @@
+#!/usr/bin/env python3
+"""
+Generate a verified US Stock Smart-Money (Whale/Institutional) & Daily Market Brief.
+Sources (all official / public, with clickable source URLs):
+1. Yahoo Finance (yfinance): US benchmark, sector ETF, and mega-cap volume/flow scan
+2. SEC EDGAR (data.sec.gov / sec.gov): Form 4 insider trades & 13F-HR / 13D / 13G institutional filings
+3. CFTC COT (cftc.gov): Official Commitments of Traders institutional futures positioning (ES, NQ, GC, SI, CL, BTC)
+
+Archives up to 30 weekday reports in investment-app/data/daily-reports.json
+and writes investment-app/public/daily-reports.json for the web UI.
+"""
+
+import csv
+import io
+import json
+import math
+import time
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import yfinance as yf
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+DATA_FILE = BASE_DIR / "data" / "daily-reports.json"
+OUT_FILE = BASE_DIR / "public" / "daily-reports.json"
+
+SEC_HEADERS = {
+    "User-Agent": "InvestFlowResearchTracker/1.0 (https://github.com/mouse6509/my-workspace)",
+    "Accept-Encoding": "identity",
+}
+STD_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) InvestFlow/1.0",
+}
+
+BENCHMARKS = [
+    ("SPY", "S&P 500 ETF"),
+    ("QQQ", "Nasdaq 100 ETF"),
+    ("DIA", "道瓊工業 ETF"),
+    ("IWM", "羅素 2000 小型股"),
+    ("^VIX", "VIX 恐慌指數"),
+    ("TLT", "20年期美債 ETF"),
+    ("GLD", "黃金現貨 ETF"),
+    ("IBIT", "比特幣現貨 ETF"),
+]
+
+FLOW_UNIVERSE = [
+    ("NVDA", "NVIDIA", "半導體/AI"),
+    ("AAPL", "Apple", "大型科技"),
+    ("MSFT", "Microsoft", "大型科技"),
+    ("AMZN", "Amazon", "大型科技"),
+    ("META", "Meta", "大型科技"),
+    ("GOOGL", "Alphabet", "大型科技"),
+    ("TSLA", "Tesla", "電動車/AI"),
+    ("AVGO", "Broadcom", "半導體/AI"),
+    ("AMD", "AMD", "半導體/AI"),
+    ("TSM", "台積電 ADR", "半導體/AI"),
+    ("SMH", "半導體 ETF", "板塊資金"),
+    ("XLK", "科技板塊 ETF", "板塊資金"),
+    ("XLF", "金融板塊 ETF", "板塊資金"),
+    ("XLE", "能源板塊 ETF", "板塊資金"),
+    ("XLV", "醫療板塊 ETF", "板塊資金"),
+]
+
+SEC_COMPANIES = [
+    ("NVDA", "NVIDIA", "0001045810"),
+    ("AAPL", "Apple", "0000320193"),
+    ("MSFT", "Microsoft", "0000789019"),
+    ("AMZN", "Amazon", "0001018724"),
+    ("META", "Meta", "0001326801"),
+    ("GOOGL", "Alphabet", "0001652044"),
+    ("TSLA", "Tesla", "0001318605"),
+    ("AVGO", "Broadcom", "0001730168"),
+]
+
+SEC_FUNDS = [
+    ("Berkshire Hathaway (巴菲特)", "0001067983"),
+    ("Bridgewater Associates (橋水)", "0001350694"),
+    ("Citadel Advisors", "0001423053"),
+    ("ARK Investment (木頭姐)", "0001697748"),
+    ("Point72 Asset Management", "0001603466"),
+    ("Scion Asset Management (大賣空)", "0001649339"),
+]
+
+
+def safe_float(val):
+    if val is None:
+        return None
+    try:
+        f = float(val)
+        return None if math.isnan(f) or math.isinf(f) else f
+    except Exception:
+        return None
+
+
+def fetch_url_text(url: str, headers: dict, timeout: int = 15) -> str:
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read().decode("utf-8", errors="replace")
+
+
+def fetch_market_and_flow():
+    all_syms = list({s for s, _ in BENCHMARKS} | {s for s, _, _ in FLOW_UNIVERSE})
+    df_all = yf.download(
+        all_syms,
+        period="2mo",
+        interval="1d",
+        group_by="ticker",
+        auto_adjust=False,
+        progress=False,
+        threads=False,
+    )
+
+    def extract_stats(sym):
+        try:
+            df = df_all[sym] if sym in df_all.columns.get_level_values(0) else None
+            if df is None or df.empty:
+                return None
+            df = df.dropna(subset=["Close"])
+            if len(df) < 2:
+                return None
+            last = df.iloc[-1]
+            prev = df.iloc[-2]
+            close = safe_float(last["Close"])
+            prev_close = safe_float(prev["Close"])
+            vol = safe_float(last.get("Volume")) or 0.0
+            vols = [safe_float(x) or 0.0 for x in df["Volume"].iloc[-21:-1]] if "Volume" in df else []
+            non_zero_vols = [v for v in vols if v > 0]
+            avg_vol20 = sum(non_zero_vols) / len(non_zero_vols) if non_zero_vols else 0.0
+            rel_vol = (vol / avg_vol20) if avg_vol20 > 0 else 1.0
+            chg_pct = ((close - prev_close) / prev_close * 100.0) if prev_close else 0.0
+            trade_date = df.index[-1].strftime("%Y-%m-%d")
+            return {
+                "symbol": sym,
+                "price": round(close, 2),
+                "prevClose": round(prev_close, 2),
+                "changePct": round(chg_pct, 2),
+                "volume": int(vol),
+                "avgVol20": int(avg_vol20),
+                "relVol": round(rel_vol, 2),
+                "dollarVolB": round((close * vol) / 1e9, 2),
+                "tradeDate": trade_date,
+                "sourceName": "Yahoo Finance",
+                "sourceUrl": f"https://finance.yahoo.com/quote/{urllib.parse.quote(sym)}",
+            }
+        except Exception:
+            return None
+
+    benchmarks = []
+    latest_trade_date = None
+    for sym, label in BENCHMARKS:
+        st = extract_stats(sym)
+        if st:
+            st["name"] = label
+            benchmarks.append(st)
+            if sym == "SPY":
+                latest_trade_date = st["tradeDate"]
+
+    flows = []
+    for sym, name, sector in FLOW_UNIVERSE:
+        st = extract_stats(sym)
+        if st:
+            st["name"] = name
+            st["sector"] = sector
+            if st["relVol"] >= 1.3 and st["changePct"] > 0.5:
+                st["signal"] = "爆量資金流入"
+            elif st["relVol"] >= 1.3 and st["changePct"] < -0.5:
+                st["signal"] = "爆量資金流出"
+            elif st["changePct"] >= 2.0:
+                st["signal"] = "強勢走高"
+            elif st["changePct"] <= -2.0:
+                st["signal"] = "明顯回檔"
+            else:
+                st["signal"] = "量價平穩"
+            flows.append(st)
+
+    flows.sort(key=lambda x: (x["relVol"], abs(x["changePct"])), reverse=True)
+    return latest_trade_date, benchmarks, flows
+
+
+def parse_form4_xml(xml_text: str):
+    """Extract insider name, title, action (買進/賣出/授予), shares, and price from SEC Form 4 XML."""
+    try:
+        root = ET.fromstring(xml_text)
+        owner = root.findtext(".//reportingOwner/reportingOwnerId/rptOwnerName") or ""
+        title = root.findtext(".//reportingOwner/reportingOwnerRelationship/officerTitle") or ""
+        is_dir = root.findtext(".//reportingOwner/reportingOwnerRelationship/isDirector")
+        is_10pct = root.findtext(".//reportingOwner/reportingOwnerRelationship/isTenPercentOwner")
+        if not title:
+            if is_10pct in ("1", "true", "True"):
+                title = "10%以上大股東"
+            elif is_dir in ("1", "true", "True"):
+                title = "董事"
+
+        total_buy_shares = 0.0
+        total_sell_shares = 0.0
+        total_buy_val = 0.0
+        total_sell_val = 0.0
+        other_codes = set()
+
+        for tx in root.findall(".//nonDerivativeTransaction"):
+            code = (tx.findtext(".//transactionCoding/transactionCode") or "").strip().upper()
+            shares = safe_float(tx.findtext(".//transactionAmounts/transactionShares/value")) or 0.0
+            price = safe_float(tx.findtext(".//transactionAmounts/transactionPricePerShare/value")) or 0.0
+            if code == "P":
+                total_buy_shares += shares
+                total_buy_val += shares * price
+            elif code == "S":
+                total_sell_shares += shares
+                total_sell_val += shares * price
+            elif code:
+                other_codes.add(code)
+
+        if total_buy_shares > 0 and total_sell_shares == 0:
+            action = "公開市場買進 (P)"
+            shares = total_buy_shares
+            est_val = total_buy_val
+        elif total_sell_shares > 0 and total_buy_shares == 0:
+            action = "公開市場賣出 (S)"
+            shares = total_sell_shares
+            est_val = total_sell_val
+        elif total_buy_shares > 0 and total_sell_shares > 0:
+            action = "買賣皆有 (P/S)"
+            shares = total_buy_shares - total_sell_shares
+            est_val = total_buy_val - total_sell_val
+        else:
+            action = f"股權變動/授予 ({','.join(sorted(other_codes)) or 'Form 4'})"
+            shares = 0.0
+            est_val = 0.0
+
+        return {
+            "insider": owner.strip(),
+            "role": title.strip(),
+            "action": action,
+            "shares": int(round(shares)),
+            "estValueUsd": round(est_val, 0),
+        }
+    except Exception:
+        return None
+
+
+def fetch_sec_whales():
+    insiders = []
+    funds = []
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=45)).strftime("%Y-%m-%d")
+
+    # 1. Company Form 4 & SC 13D/13G
+    for ticker, name, cik in SEC_COMPANIES:
+        try:
+            url = f"https://data.sec.gov/submissions/CIK{cik}.json"
+            data = json.loads(fetch_url_text(url, SEC_HEADERS, timeout=15))
+            recent = data.get("filings", {}).get("recent", {})
+            forms = recent.get("form", [])
+            dates = recent.get("filingDate", [])
+            accs = recent.get("accessionNumber", [])
+            docs = recent.get("primaryDocument", [])
+
+            found_for_ticker = 0
+            for form, fdate, acc, doc in zip(forms, dates, accs, docs):
+                if fdate < cutoff:
+                    continue
+                if form not in ("4", "SC 13D", "SC 13D/A", "SC 13G", "SC 13G/A"):
+                    continue
+                acc_nodash = acc.replace("-", "")
+                cik_int = str(int(cik))
+                # primaryDocument sometimes has an XSL stylesheet prefix like xslF345X05/form4.xml
+                raw_doc = doc.split("/")[-1] if "/" in doc else doc
+                view_url = f"https://www.sec.gov/Archives/edgar/data/{cik_int}/{acc_nodash}/{doc}"
+                xml_url = f"https://www.sec.gov/Archives/edgar/data/{cik_int}/{acc_nodash}/{raw_doc}"
+
+                entry = {
+                    "ticker": ticker,
+                    "company": name,
+                    "form": form,
+                    "filingDate": fdate,
+                    "insider": "",
+                    "role": "",
+                    "action": "5%以上大股東持股申報" if form.startswith("SC 13") else "內部人股權申報",
+                    "shares": 0,
+                    "estValueUsd": 0,
+                    "sourceName": "SEC EDGAR",
+                    "sourceUrl": view_url,
+                }
+
+                if form == "4" and raw_doc.lower().endswith(".xml") and found_for_ticker < 2:
+                    try:
+                        time.sleep(0.15)
+                        xml_text = fetch_url_text(xml_url, SEC_HEADERS, timeout=12)
+                        parsed = parse_form4_xml(xml_text)
+                        if parsed:
+                            entry.update(parsed)
+                    except Exception:
+                        pass
+
+                insiders.append(entry)
+                found_for_ticker += 1
+                if found_for_ticker >= 2:
+                    break
+            time.sleep(0.15)
+        except Exception as exc:
+            print(f"[WARN] SEC company {ticker}: {exc}")
+
+    insiders.sort(key=lambda x: x["filingDate"], reverse=True)
+
+    # 2. Institutional 13F-HR filings
+    for fund_name, cik in SEC_FUNDS:
+        try:
+            url = f"https://data.sec.gov/submissions/CIK{cik}.json"
+            data = json.loads(fetch_url_text(url, SEC_HEADERS, timeout=15))
+            recent = data.get("filings", {}).get("recent", {})
+            forms = recent.get("form", [])
+            dates = recent.get("filingDate", [])
+            rdates = recent.get("reportDate", [])
+            accs = recent.get("accessionNumber", [])
+            docs = recent.get("primaryDocument", [])
+
+            for form, fdate, rdate, acc, doc in zip(forms, dates, rdates, accs, docs):
+                if form in ("13F-HR", "13F-HR/A"):
+                    acc_nodash = acc.replace("-", "")
+                    cik_int = str(int(cik))
+                    index_url = f"https://www.sec.gov/Archives/edgar/data/{cik_int}/{acc_nodash}/{acc}-index.htm"
+                    funds.append({
+                        "fund": fund_name,
+                        "form": form,
+                        "filingDate": fdate,
+                        "reportPeriod": rdate,
+                        "sourceName": "SEC EDGAR 13F",
+                        "sourceUrl": index_url,
+                    })
+                    break
+            time.sleep(0.15)
+        except Exception as exc:
+            print(f"[WARN] SEC fund {fund_name}: {exc}")
+
+    funds.sort(key=lambda x: x["filingDate"], reverse=True)
+    return insiders[:16], funds
+
+
+def fetch_cftc_cot():
+    """Fetch official CFTC Commitments of Traders (Financial & Commodity futures)."""
+    cot_items = []
+    source_url = "https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm"
+
+    # Financial Futures (Asset Manager & Leveraged Funds)
+    try:
+        txt = fetch_url_text("https://www.cftc.gov/dea/newcot/FinFutWk.txt", STD_HEADERS, timeout=20)
+        targets = [
+            ("E-MINI S&P 500", "小 S&P 500 期貨 (ES)"),
+            ("NASDAQ MINI", "小那斯達克期貨 (NQ)"),
+            ("NASDAQ-100 CONSOLIDATED", "那斯達克 100 期貨 (NQ)"),
+            ("BITCOIN - CHICAGO MERCANTILE EXCHANGE", "CME 比特幣期貨 (BTC)"),
+        ]
+        seen = set()
+        for row in csv.reader(io.StringIO(txt)):
+            if len(row) < 15:
+                continue
+            mkt = row[0].strip().upper()
+            for needle, label in targets:
+                if needle in mkt and label not in seen:
+                    report_date = row[2].strip()
+                    # CFTC FinFutWk columns (0-based):
+                    # 7=OI, 11=Asset_Mgr_Long, 12=Asset_Mgr_Short, 14=Lev_Money_Long, 15=Lev_Money_Short
+                    am_long = int(safe_float(row[11]) or 0)
+                    am_short = int(safe_float(row[12]) or 0)
+                    lev_long = int(safe_float(row[14]) or 0)
+                    lev_short = int(safe_float(row[15]) or 0)
+                    cot_items.append({
+                        "market": label,
+                        "reportDate": report_date,
+                        "group": "資產管理機構 (Asset Mgr)",
+                        "long": am_long,
+                        "short": am_short,
+                        "net": am_long - am_short,
+                        "secondaryGroup": "槓桿基金 (Leveraged)",
+                        "secondaryNet": lev_long - lev_short,
+                        "sourceName": "CFTC COT 官方報告",
+                        "sourceUrl": source_url,
+                    })
+                    seen.add(label)
+                    break
+    except Exception as exc:
+        print(f"[WARN] CFTC FinFutWk: {exc}")
+
+    # Disaggregated Commodities (Managed Money: Gold, Silver, Crude Oil)
+    try:
+        txt = fetch_url_text("https://www.cftc.gov/dea/newcot/f_disagg.txt", STD_HEADERS, timeout=20)
+        targets = [
+            ("GOLD - COMMODITY EXCHANGE INC.", "COMEX 黃金期貨 (GC)"),
+            ("SILVER - COMMODITY EXCHANGE INC.", "COMEX 白銀期貨 (SI)"),
+            ("CRUDE OIL, LIGHT SWEET - NEW YORK MERCANTILE EXCHANGE", "WTI 原油期貨 (CL)"),
+        ]
+        seen = set()
+        for row in csv.reader(io.StringIO(txt)):
+            if len(row) < 16:
+                continue
+            mkt = row[0].strip().upper()
+            for needle, label in targets:
+                if needle in mkt and label not in seen:
+                    report_date = row[2].strip()
+                    # Disaggregated f_disagg columns:
+                    # 13=M_Money_Positions_Long_All, 14=M_Money_Positions_Short_All
+                    mm_long = int(safe_float(row[13]) or 0)
+                    mm_short = int(safe_float(row[14]) or 0)
+                    cot_items.append({
+                        "market": label,
+                        "reportDate": report_date,
+                        "group": "管理基金 (Managed Money)",
+                        "long": mm_long,
+                        "short": mm_short,
+                        "net": mm_long - mm_short,
+                        "secondaryGroup": "",
+                        "secondaryNet": None,
+                        "sourceName": "CFTC COT 官方報告",
+                        "sourceUrl": source_url,
+                    })
+                    seen.add(label)
+                    break
+    except Exception as exc:
+        print(f"[WARN] CFTC f_disagg: {exc}")
+
+    return cot_items
+
+
+def build_summary_bullets(benchmarks, flows, insiders, cot_items):
+    bullets = []
+    bmap = {b["symbol"]: b for b in benchmarks}
+    spy = bmap.get("SPY")
+    qqq = bmap.get("QQQ")
+    vix = bmap.get("^VIX")
+    tlt = bmap.get("TLT")
+    gld = bmap.get("GLD")
+
+    if spy and qqq:
+        mood = "偏多（Risk-On）" if spy["changePct"] > 0.2 and qqq["changePct"] > 0.2 else (
+            "偏保守（Risk-Off）" if spy["changePct"] < -0.2 and qqq["changePct"] < -0.2 else "震盪整理"
+        )
+        vix_str = f"，VIX 恐慌指數報 {vix['price']} ({vix['changePct']:+.2f}%)" if vix else ""
+        bullets.append(
+            f"美股大盤格局{mood}：SPY 收 {spy['price']} ({spy['changePct']:+.2f}%)、QQQ 收 {qqq['price']} ({qqq['changePct']:+.2f}%){vix_str}。"
+        )
+
+    if flows:
+        inflows = [f for f in flows if f["changePct"] > 0 and f["relVol"] >= 1.15]
+        outflows = [f for f in flows if f["changePct"] < 0 and f["relVol"] >= 1.15]
+        top_up = sorted(flows, key=lambda x: x["changePct"], reverse=True)[:3]
+        top_dn = sorted(flows, key=lambda x: x["changePct"])[:2]
+        if inflows:
+            names = "、".join(f"{f['symbol']}({f['changePct']:+.2f}%, {f['relVol']}x量)" for f in inflows[:3])
+            bullets.append(f"爆量資金流入焦點：{names}。")
+        else:
+            names = "、".join(f"{f['symbol']}({f['changePct']:+.2f}%)" for f in top_up)
+            bullets.append(f"盤面領漲權值／板塊：{names}。")
+        if outflows:
+            names = "、".join(f"{f['symbol']}({f['changePct']:+.2f}%, {f['relVol']}x量)" for f in outflows[:3])
+            bullets.append(f"量增調節／資金流出：{names}。")
+        elif top_dn:
+            names = "、".join(f"{f['symbol']}({f['changePct']:+.2f}%)" for f in top_dn)
+            bullets.append(f"盤面相對偏弱標的：{names}。")
+
+    if tlt or gld:
+        parts = []
+        if tlt:
+            parts.append(f"長天期美債 TLT {tlt['changePct']:+.2f}%")
+        if gld:
+            parts.append(f"黃金 GLD {gld['changePct']:+.2f}%")
+        bullets.append(f"避險與利率連動：{'；'.join(parts)}。")
+
+    if insiders:
+        buys = [x for x in insiders if "買進" in x.get("action", "")]
+        sells = [x for x in insiders if "賣出" in x.get("action", "")]
+        bullets.append(
+            f"SEC EDGAR 近期追蹤到 {len(insiders)} 筆科技權值股內部人／大股東申報（其中公開市場買進 {len(buys)} 筆、賣出 {len(sells)} 筆），皆可點擊來源檢視原始文件。"
+        )
+
+    if cot_items:
+        es = next((c for c in cot_items if "(ES)" in c["market"]), None)
+        nq = next((c for c in cot_items if "(NQ)" in c["market"]), None)
+        parts = []
+        if es:
+            parts.append(f"ES 資產管理機構淨部位 {es['net']:+,} 口")
+        if nq:
+            parts.append(f"NQ 資產管理機構淨部位 {nq['net']:+,} 口")
+        if parts:
+            bullets.append(f"CFTC 最新期貨大戶籌碼：{'、'.join(parts)}。")
+
+    return bullets
+
+
+def main():
+    print("Fetching US market benchmarks & volume flow...")
+    trade_date, benchmarks, flows = fetch_market_and_flow()
+    report_date = trade_date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    print("Fetching SEC EDGAR Form 4 & 13F-HR filings...")
+    insiders, funds = fetch_sec_whales()
+
+    print("Fetching CFTC COT institutional positioning...")
+    cot_items = fetch_cftc_cot()
+
+    summary = build_summary_bullets(benchmarks, flows, insiders, cot_items)
+
+    report = {
+        "date": report_date,
+        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "summary": summary,
+        "benchmarks": benchmarks,
+        "volumeFlow": flows,
+        "secInsiders": insiders,
+        "secFunds13F": funds,
+        "cftcCot": cot_items,
+    }
+
+    # Load existing archived weekday reports and upsert today's report (keep up to 30 trading days)
+    archive = {"reports": []}
+    if DATA_FILE.exists():
+        try:
+            archive = json.loads(DATA_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            archive = {"reports": []}
+
+    existing = [r for r in archive.get("reports", []) if r.get("date") != report_date]
+    existing.insert(0, report)
+    existing.sort(key=lambda r: r.get("date", ""), reverse=True)
+    archive = {
+        "updatedAt": report["generatedAt"],
+        "reports": existing[:30],
+    }
+
+    DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
+    OUT_FILE.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(archive, ensure_ascii=False, indent=2)
+    DATA_FILE.write_text(text, encoding="utf-8")
+    OUT_FILE.write_text(text, encoding="utf-8")
+
+    print(
+        f"[OK] Daily report for {report_date}: "
+        f"{len(benchmarks)} benchmarks, {len(flows)} flows, "
+        f"{len(insiders)} SEC insiders, {len(funds)} 13F funds, {len(cot_items)} CFTC COT items."
+    )
+
+
+if __name__ == "__main__":
+    main()

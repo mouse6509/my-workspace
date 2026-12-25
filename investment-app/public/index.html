@@ -29,6 +29,7 @@
         <button class="nav-tab active" data-view="portfolio" id="tab-portfolio">投資總覽 &amp; 記帳</button>
         <button class="nav-tab" data-view="market" id="tab-market">看盤 &amp; 技術分析</button>
         <button class="nav-tab" data-view="watchlist" id="tab-watchlist">觀察名單 &amp; 筆記</button>
+        <button class="nav-tab" data-view="whales" id="tab-whales">美股大戶 &amp; 日報</button>
       </nav>
 
       <div class="topbar-controls">
@@ -386,6 +387,138 @@
                 <button type="submit" class="btn btn-primary">儲存筆記</button>
               </div>
             </form>
+          </article>
+        </div>
+      </section>
+      <!-- VIEW 4: US SMART MONEY & WEEKDAY DAILY REPORT -->
+      <section class="view" id="view-whales">
+        <article class="panel report-header-panel">
+          <div class="panel-header" style="margin-bottom:0;">
+            <div>
+              <h2>美股大戶動向 &amp; 工作日日報</h2>
+              <span class="panel-hint" id="report-meta-info">每個工作天美股收盤後自動彙整 · 資料來源：SEC EDGAR / CFTC COT / Yahoo Finance</span>
+            </div>
+            <div class="panel-actions">
+              <label class="fx-inline">
+                <span>選擇日報日期</span>
+                <select id="report-date-select" class="mono" style="width:auto;"></select>
+              </label>
+            </div>
+          </div>
+        </article>
+
+        <!-- Daily Summary & Benchmarks -->
+        <article class="panel">
+          <div class="panel-header">
+            <h2>當日美股日報重點</h2>
+            <span class="panel-hint">點擊下方指標卡片可直接前往原始來源核對</span>
+          </div>
+          <ul class="report-summary-list" id="report-summary-list"></ul>
+          <div class="benchmark-grid" id="report-benchmarks"></div>
+        </article>
+
+        <!-- Volume & Institutional Flow Scan -->
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>美股權值股 &amp; 板塊異常量能掃描</h2>
+              <span class="panel-hint">對比 20 日均量（量比越高代表機構資金進出越顯著）</span>
+            </div>
+            <span class="badge">來源：Yahoo Finance</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>標的</th>
+                  <th>分類</th>
+                  <th class="num">收盤價</th>
+                  <th class="num">日漲跌</th>
+                  <th class="num">量比 (vs 20日)</th>
+                  <th class="num">成交額 (十億$)</th>
+                  <th>資金訊號</th>
+                  <th class="actions-col">來源</th>
+                </tr>
+              </thead>
+              <tbody id="report-flow-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <!-- SEC Form 4 / 13D / 13G Insiders -->
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>SEC 官方內部人 &amp; 5% 大股東申報（Form 4 / 13D / 13G）</h2>
+              <span class="panel-hint">直接抓自美國證管會 SEC EDGAR 官方資料庫，每筆皆附原文申報連結</span>
+            </div>
+            <span class="badge">來源：SEC.gov</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>申報日</th>
+                  <th>標的</th>
+                  <th>表格</th>
+                  <th>申報人 / 職稱</th>
+                  <th>動向說明</th>
+                  <th class="num">估算股數 / 金額</th>
+                  <th class="actions-col">官方原文</th>
+                </tr>
+              </thead>
+              <tbody id="report-sec-insiders-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <!-- CFTC COT & 13F Funds -->
+        <div class="whales-bottom-grid">
+          <article class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>CFTC 期貨大戶籌碼（COT）</h2>
+                <span class="panel-hint">美股期貨、BTC、金銀油機構淨部位</span>
+              </div>
+              <a class="source-link" href="https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm" target="_blank" rel="noopener noreferrer">CFTC 官網 ↗</a>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>期貨市場</th>
+                    <th>統計日</th>
+                    <th>機構類別</th>
+                    <th class="num">淨部位 (口)</th>
+                    <th class="actions-col">來源</th>
+                  </tr>
+                </thead>
+                <tbody id="report-cot-tbody"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>華爾街指標機構最新 13F 申報</h2>
+                <span class="panel-hint">點擊可直接查閱該機構 SEC 完整持股明細</span>
+              </div>
+              <span class="badge">來源：SEC 13F</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>機構名稱</th>
+                    <th>報告季度</th>
+                    <th>申報日</th>
+                    <th class="actions-col">官方文件</th>
+                  </tr>
+                </thead>
+                <tbody id="report-funds-tbody"></tbody>
+              </table>
+            </div>
           </article>
         </div>
       </section>

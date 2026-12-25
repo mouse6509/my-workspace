@@ -1123,6 +1123,169 @@ function renderWatchlist() {
   }
 }
 
+/* ---------- US Whales & Weekday Daily Report ---------- */
+let dailyReportsArchive = null;
+let selectedReportDate = null;
+
+async function loadDailyReports() {
+  if (dailyReportsArchive) return dailyReportsArchive;
+  try {
+    const res = await fetch(`./daily-reports.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return null;
+    dailyReportsArchive = await res.json();
+    return dailyReportsArchive;
+  } catch {
+    return null;
+  }
+}
+
+async function renderWhalesView() {
+  const archive = await loadDailyReports();
+  const dateSelect = document.getElementById("report-date-select");
+  const summaryEl = document.getElementById("report-summary-list");
+  const benchEl = document.getElementById("report-benchmarks");
+  const flowTbody = document.getElementById("report-flow-tbody");
+  const insidersTbody = document.getElementById("report-sec-insiders-tbody");
+  const cotTbody = document.getElementById("report-cot-tbody");
+  const fundsTbody = document.getElementById("report-funds-tbody");
+
+  if (!archive || !archive.reports || !archive.reports.length) {
+    summaryEl.innerHTML = `<li>尚無日報資料，請等待 GitHub Actions 工作日排程產出，或重新整理網頁。</li>`;
+    benchEl.innerHTML = "";
+    flowTbody.innerHTML = "";
+    insidersTbody.innerHTML = "";
+    cotTbody.innerHTML = "";
+    fundsTbody.innerHTML = "";
+    return;
+  }
+
+  if (!selectedReportDate || !archive.reports.some((r) => r.date === selectedReportDate)) {
+    selectedReportDate = archive.reports[0].date;
+  }
+
+  dateSelect.innerHTML = archive.reports
+    .map((r) => `<option value="${r.date}" ${r.date === selectedReportDate ? "selected" : ""}>${r.date}</option>`)
+    .join("");
+
+  const report = archive.reports.find((r) => r.date === selectedReportDate) || archive.reports[0];
+  const genTime = report.generatedAt ? new Date(report.generatedAt).toLocaleString("zh-TW", { hour12: false }) : "";
+  document.getElementById("report-meta-info").textContent =
+    `交易日：${report.date} · 彙整時間：${genTime} · 每個工作天美股收盤後自動更新`;
+
+  // 1. Summary bullets
+  summaryEl.innerHTML = (report.summary || [])
+    .map((line) => `<li>${line}</li>`)
+    .join("") || `<li>當日無摘要內容</li>`;
+
+  // 2. Benchmarks
+  benchEl.innerHTML = (report.benchmarks || [])
+    .map(
+      (b) => `
+      <a class="bench-card" href="${b.sourceUrl}" target="_blank" rel="noopener noreferrer" title="前往 ${b.sourceName} 核對">
+        <div class="bench-top">
+          <span class="bench-sym mono">${b.symbol}</span>
+          <span>${b.name} ↗</span>
+        </div>
+        <div class="bench-val mono">
+          <span>${b.price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+          <span class="${pnlClass(b.changePct)}" style="font-size:12px;">${formatPct(b.changePct)}</span>
+        </div>
+      </a>`
+    )
+    .join("");
+
+  // 3. Volume & Flow table
+  flowTbody.innerHTML = (report.volumeFlow || [])
+    .map((f) => {
+      const sigCls = f.signal.includes("流入") || f.signal.includes("強勢")
+        ? "badge-buy"
+        : f.signal.includes("流出") || f.signal.includes("回檔")
+        ? "badge-sell"
+        : "";
+      return `
+        <tr>
+          <td><strong>${f.name}</strong> <span class="mono" style="color:var(--text-muted);font-size:11px;">${f.symbol}</span></td>
+          <td><span class="badge">${f.sector}</span></td>
+          <td class="num mono">$${f.price.toFixed(2)}</td>
+          <td class="num mono ${pnlClass(f.changePct)}">${formatPct(f.changePct)}</td>
+          <td class="num mono"><strong>${f.relVol.toFixed(2)}x</strong></td>
+          <td class="num mono">$${f.dollarVolB.toFixed(2)}B</td>
+          <td><span class="badge ${sigCls}">${f.signal}</span></td>
+          <td class="actions-col"><a class="source-link" href="${f.sourceUrl}" target="_blank" rel="noopener noreferrer">Yahoo ↗</a></td>
+        </tr>`;
+    })
+    .join("");
+
+  // 4. SEC Insiders (Form 4 / 13D / 13G)
+  const insiders = report.secInsiders || [];
+  insidersTbody.innerHTML = insiders.length
+    ? insiders
+        .map((x) => {
+          const isBuy = (x.action || "").includes("買進");
+          const isSell = (x.action || "").includes("賣出");
+          const badgeCls = isBuy ? "badge-buy" : isSell ? "badge-sell" : "badge-div";
+          const valStr = x.estValueUsd
+            ? `$${Math.abs(x.estValueUsd).toLocaleString("en-US", { maximumFractionDigits: 0 })}`
+            : x.shares
+            ? `${Math.abs(x.shares).toLocaleString("en-US")} 股`
+            : "詳見原文";
+          return `
+            <tr>
+              <td class="mono">${x.filingDate}</td>
+              <td><strong>${x.ticker}</strong> <span style="color:var(--text-muted);font-size:11px;">${x.company}</span></td>
+              <td><span class="badge">${x.form}</span></td>
+              <td>
+                <div><strong>${x.insider || "公司內部人／機構"}</strong></div>
+                <div style="font-size:11px;color:var(--text-muted);">${x.role || ""}</div>
+              </td>
+              <td><span class="badge ${badgeCls}">${x.action}</span></td>
+              <td class="num mono">${valStr}</td>
+              <td class="actions-col"><a class="source-link" href="${x.sourceUrl}" target="_blank" rel="noopener noreferrer">SEC 原文 ↗</a></td>
+            </tr>`;
+        })
+        .join("")
+    : `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:18px;">近 45 日暫無追蹤權值股之 SEC 申報紀錄</td></tr>`;
+
+  // 5. CFTC COT
+  const cot = report.cftcCot || [];
+  cotTbody.innerHTML = cot.length
+    ? cot
+        .map(
+          (c) => `
+          <tr>
+            <td><strong>${c.market}</strong></td>
+            <td class="mono" style="font-size:12px;">${c.reportDate}</td>
+            <td>
+              <div style="font-size:12px;">${c.group}</div>
+              ${c.secondaryGroup ? `<div style="font-size:11px;color:var(--text-muted);">${c.secondaryGroup}: <span class="mono ${pnlClass(c.secondaryNet)}">${c.secondaryNet >= 0 ? "+" : ""}${c.secondaryNet.toLocaleString("en-US")}</span></div>` : ""}
+            </td>
+            <td class="num mono ${pnlClass(c.net)}">
+              <strong>${c.net >= 0 ? "+" : ""}${c.net.toLocaleString("en-US")}</strong>
+              <div style="font-size:10px;color:var(--text-muted);">多 ${c.long.toLocaleString("en-US")} / 空 ${c.short.toLocaleString("en-US")}</div>
+            </td>
+            <td class="actions-col"><a class="source-link" href="${c.sourceUrl}" target="_blank" rel="noopener noreferrer">CFTC ↗</a></td>
+          </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:18px;">暫無 CFTC 籌碼資料</td></tr>`;
+
+  // 6. SEC 13F Funds
+  const funds = report.secFunds13F || [];
+  fundsTbody.innerHTML = funds.length
+    ? funds
+        .map(
+          (f) => `
+          <tr>
+            <td><strong>${f.fund}</strong></td>
+            <td class="mono">${f.reportPeriod || "-"}</td>
+            <td class="mono">${f.filingDate}</td>
+            <td class="actions-col"><a class="source-link" href="${f.sourceUrl}" target="_blank" rel="noopener noreferrer">SEC 13F ↗</a></td>
+          </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:18px;">暫無 13F 申報紀錄</td></tr>`;
+}
+
 /* ---------- Navigation & Events ---------- */
 function switchView(viewName) {
   currentView = viewName;
@@ -1135,6 +1298,7 @@ function switchView(viewName) {
   if (viewName === "portfolio") renderPortfolio();
   if (viewName === "market") renderMarketView();
   if (viewName === "watchlist") renderWatchlist();
+  if (viewName === "whales") renderWhalesView();
 }
 
 function initSuggestions() {
@@ -1435,6 +1599,14 @@ function bindEvents() {
       switchView("market");
     }
   });
+
+  const reportDateSelect = document.getElementById("report-date-select");
+  if (reportDateSelect) {
+    reportDateSelect.addEventListener("change", (e) => {
+      selectedReportDate = e.target.value;
+      renderWhalesView();
+    });
+  }
 
   window.addEventListener("resize", () => {
     if (currentView === "market") drawCharts();

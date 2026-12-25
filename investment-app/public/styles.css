@@ -872,12 +872,91 @@ input:focus, select:focus, textarea:focus {
   color: var(--text-muted);
 }
 
+/* Whales & Daily Report View */
+.report-summary-list {
+  margin: 0 0 16px;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text);
+  line-height: 1.65;
+}
+
+.report-summary-list li {
+  font-size: 13.5px;
+}
+
+.benchmark-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.bench-card {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+.bench-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.bench-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.bench-sym {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.bench-val {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.whales-bottom-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 16px;
+}
+
+.source-link {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.source-link:hover {
+  text-decoration: underline;
+}
+
 @media (max-width: 1024px) {
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .portfolio-grid { grid-template-columns: 1fr; }
   .market-layout { grid-template-columns: 1fr; }
   .watchlist-layout { grid-template-columns: 1fr; }
   .insight-grid { grid-template-columns: 1fr; }
+  .benchmark-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .whales-bottom-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 640px) {
@@ -907,4 +986,5 @@ input:focus, select:focus, textarea:focus {
   .canvas-container { height: 260px; }
   .rsi-container { height: 95px; }
   .watchlist-add-form { grid-template-columns: 1fr; }
+  .benchmark-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
