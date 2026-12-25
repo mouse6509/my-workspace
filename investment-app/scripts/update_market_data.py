@@ -31,6 +31,10 @@ SYMBOLS = [
     "GC=F",
     "SI=F",
     "CL=F",
+    "^TWII",
+    "NQ=F",
+    "ES=F",
+    "YM=F",
     "TWD=X",
 ]
 
@@ -124,7 +128,7 @@ def main():
                 prev_close = candles[-2]["c"] if len(candles) >= 2 else price
                 assets[sym] = {
                     "symbol": sym,
-                    "currency": "TWD" if sym.endswith(".TW") else "USD",
+                    "currency": "TWD" if (sym.endswith(".TW") or sym == "^TWII") else "USD",
                     "price": price,
                     "prevClose": prev_close,
                     "candles": candles,

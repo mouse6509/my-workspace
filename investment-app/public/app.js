@@ -5,23 +5,30 @@ const STORAGE_KEY = "investflow_state_v1";
 const CATEGORY_META = {
   TW: { label: "台股", currency: "TWD", color: "#2563eb" },
   US: { label: "美股", currency: "USD", color: "#0ea5e9" },
+  INDEX: { label: "指數期貨", currency: "USD", color: "#ec4899" },
   CRYPTO: { label: "BTC", currency: "USD", color: "#f59e0b" },
   COMMODITY: { label: "金銀油", currency: "USD", color: "#10b981" },
 };
 
 const DEFAULT_ASSETS = [
-  { symbol: "2330.TW", name: "台積電", category: "TW", currency: "TWD", basePrice: 1065, prevClose: 1050 },
-  { symbol: "0050.TW", name: "元大台灣50", category: "TW", currency: "TWD", basePrice: 196.5, prevClose: 195.2 },
-  { symbol: "0056.TW", name: "元大高股息", category: "TW", currency: "TWD", basePrice: 37.8, prevClose: 37.65 },
-  { symbol: "2317.TW", name: "鴻海", category: "TW", currency: "TWD", basePrice: 186.0, prevClose: 184.5 },
-  { symbol: "VOO", name: "Vanguard S&P 500", category: "US", currency: "USD", basePrice: 548.2, prevClose: 545.1 },
-  { symbol: "QQQ", name: "Invesco QQQ", category: "US", currency: "USD", basePrice: 521.4, prevClose: 518.9 },
-  { symbol: "NVDA", name: "NVIDIA", category: "US", currency: "USD", basePrice: 139.8, prevClose: 136.4 },
-  { symbol: "AAPL", name: "Apple", category: "US", currency: "USD", basePrice: 254.6, prevClose: 253.1 },
-  { symbol: "BTC-USD", name: "Bitcoin (BTC)", category: "CRYPTO", currency: "USD", basePrice: 96400, prevClose: 94850 },
-  { symbol: "GC=F", name: "黃金 (Gold)", category: "COMMODITY", currency: "USD", basePrice: 2642, prevClose: 2628 },
-  { symbol: "SI=F", name: "白銀 (Silver)", category: "COMMODITY", currency: "USD", basePrice: 30.25, prevClose: 29.9 },
-  { symbol: "CL=F", name: "WTI 原油 (Oil)", category: "COMMODITY", currency: "USD", basePrice: 70.15, prevClose: 69.6 },
+  { symbol: "2330.TW", name: "台積電", category: "TW", currency: "TWD", basePrice: 2120, prevClose: 2065 },
+  { symbol: "0050.TW", name: "元大台灣50", category: "TW", currency: "TWD", basePrice: 89.25, prevClose: 87.05 },
+  { symbol: "0056.TW", name: "元大高股息", category: "TW", currency: "TWD", basePrice: 44.76, prevClose: 44.5 },
+  { symbol: "2317.TW", name: "鴻海", category: "TW", currency: "TWD", basePrice: 225.0, prevClose: 222.0 },
+  { symbol: "2454.TW", name: "聯發科", category: "TW", currency: "TWD", basePrice: 3515.0, prevClose: 3480.0 },
+  { symbol: "VOO", name: "Vanguard S&P 500", category: "US", currency: "USD", basePrice: 680.68, prevClose: 678.0 },
+  { symbol: "QQQ", name: "Invesco QQQ", category: "US", currency: "USD", basePrice: 680.84, prevClose: 678.0 },
+  { symbol: "NVDA", name: "NVIDIA", category: "US", currency: "USD", basePrice: 141.83, prevClose: 140.0 },
+  { symbol: "AAPL", name: "Apple", category: "US", currency: "USD", basePrice: 345.67, prevClose: 344.0 },
+  { symbol: "MSFT", name: "Microsoft", category: "US", currency: "USD", basePrice: 466.63, prevClose: 464.0 },
+  { symbol: "^TWII", name: "台灣加權指數 (TAIEX)", category: "INDEX", currency: "TWD", basePrice: 23000, prevClose: 22900 },
+  { symbol: "NQ=F", name: "小那斯達克期貨 (NQ)", category: "INDEX", currency: "USD", basePrice: 21500, prevClose: 21400 },
+  { symbol: "ES=F", name: "小 S&P 500 期貨 (ES)", category: "INDEX", currency: "USD", basePrice: 6050, prevClose: 6020 },
+  { symbol: "YM=F", name: "小道瓊期貨 (YM)", category: "INDEX", currency: "USD", basePrice: 43500, prevClose: 43300 },
+  { symbol: "BTC-USD", name: "Bitcoin (BTC)", category: "CRYPTO", currency: "USD", basePrice: 49448, prevClose: 49200 },
+  { symbol: "GC=F", name: "黃金 (Gold)", category: "COMMODITY", currency: "USD", basePrice: 3646.7, prevClose: 3618.6 },
+  { symbol: "SI=F", name: "白銀 (Silver)", category: "COMMODITY", currency: "USD", basePrice: 42.42, prevClose: 42.1 },
+  { symbol: "CL=F", name: "WTI 原油 (Oil)", category: "COMMODITY", currency: "USD", basePrice: 80.93, prevClose: 80.2 },
 ];
 
 function createDefaultState() {
@@ -123,7 +130,14 @@ function loadState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createDefaultState();
     const parsed = JSON.parse(raw);
-    return { ...createDefaultState(), ...parsed };
+    const merged = { ...createDefaultState(), ...parsed };
+    const existingSyms = new Set((merged.assets || []).map((a) => a.symbol));
+    for (const defAsset of DEFAULT_ASSETS) {
+      if (!existingSyms.has(defAsset.symbol)) {
+        merged.assets.push({ ...defAsset });
+      }
+    }
+    return merged;
   } catch {
     return createDefaultState();
   }
@@ -238,7 +252,7 @@ function renderPortfolio() {
   let totalValueDisp = 0;
   let totalCostDisp = 0;
   let totalDayChangeDisp = 0;
-  const catTotals = { TW: 0, US: 0, CRYPTO: 0, COMMODITY: 0 };
+  const catTotals = { TW: 0, US: 0, INDEX: 0, CRYPTO: 0, COMMODITY: 0 };
 
   const enriched = holdings.map((h) => {
     const currentPrice = getEffectivePrice(h.symbol);
@@ -725,7 +739,7 @@ function calcRSI(candles, period = 14) {
 /* ---------- Market View & Canvas Chart ---------- */
 function renderMarketSidebar() {
   const container = document.getElementById("market-list");
-  const groups = ["TW", "US", "CRYPTO", "COMMODITY"];
+  const groups = ["INDEX", "TW", "US", "CRYPTO", "COMMODITY"];
 
   container.innerHTML = groups
     .map((cat) => {
