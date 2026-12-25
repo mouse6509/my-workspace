@@ -27,7 +27,9 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Fetch latest market quotes & history
-        run: python3 investment-app/scripts/update_market_data.py
+        run: |
+          python3 -m pip install --quiet yfinance
+          python3 investment-app/scripts/update_market_data.py
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

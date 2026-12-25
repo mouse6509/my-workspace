@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """
-Fetch accurate market quotes and 1-year daily OHLCV history from Yahoo Finance
-and write them to investment-app/public/market-data.json for static hosting.
-Uses Python standard library only.
+Fetch accurate market quotes and 1-year daily OHLCV history using yfinance
+(with CoinGecko fallback for BTC-USD) and write them to
+investment-app/public/market-data.json for static hosting.
 """
 
 import json
-import time
-import urllib.parse
+import math
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+
+import yfinance as yf
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 OUT_FILE = BASE_DIR / "public" / "market-data.json"
@@ -33,69 +34,63 @@ SYMBOLS = [
     "TWD=X",
 ]
 
-HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
-    )
-}
+
+def safe_float(val):
+    if val is None:
+        return None
+    try:
+        f = float(val)
+        return None if math.isnan(f) or math.isinf(f) else f
+    except Exception:
+        return None
 
 
-def fetch_yahoo(symbol: str, range_str: str = "1y", interval: str = "1d") -> dict:
-    encoded = urllib.parse.quote(symbol, safe="")
-    url = (
-        f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}"
-        f"?range={urllib.parse.quote(range_str)}&interval={urllib.parse.quote(interval)}"
-    )
-    req = urllib.request.Request(url, headers=HEADERS)
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-
-    result = data.get("chart", {}).get("result", [])
-    if not result:
-        raise ValueError(f"No chart data for {symbol}")
-
-    item = result[0]
-    meta = item.get("meta", {})
-    timestamps = item.get("timestamp", []) or []
-    quote = (item.get("indicators", {}).get("quote") or [{}])[0]
-    opens = quote.get("open", []) or []
-    highs = quote.get("high", []) or []
-    lows = quote.get("low", []) or []
-    closes = quote.get("close", []) or []
-    volumes = quote.get("volume", []) or []
-
+def df_to_candles(df):
     candles = []
-    for i, ts in enumerate(timestamps):
-        c = closes[i] if i < len(closes) else None
-        o = opens[i] if i < len(opens) else None
-        h = highs[i] if i < len(highs) else None
-        l = lows[i] if i < len(lows) else None
-        v = volumes[i] if i < len(volumes) else 0
-        if c is None or o is None or h is None or l is None:
+    if df is None or df.empty:
+        return candles
+    for idx, row in df.iterrows():
+        o = safe_float(row.get("Open"))
+        h = safe_float(row.get("High"))
+        l = safe_float(row.get("Low"))
+        c = safe_float(row.get("Close"))
+        v = safe_float(row.get("Volume")) or 0
+        if o is None or h is None or l is None or c is None:
             continue
+        ts = int(idx.timestamp()) if hasattr(idx, "timestamp") else int(datetime.now(timezone.utc).timestamp())
         candles.append({
-            "t": int(ts),
-            "o": round(float(o), 4),
-            "h": round(float(h), 4),
-            "l": round(float(l), 4),
-            "c": round(float(c), 4),
-            "v": int(v or 0),
+            "t": ts,
+            "o": round(o, 4),
+            "h": round(h, 4),
+            "l": round(l, 4),
+            "c": round(c, 4),
+            "v": int(v),
         })
+    return candles
 
-    price = meta.get("regularMarketPrice")
-    prev_close = meta.get("chartPreviousClose") or meta.get("previousClose")
-    if price is None and candles:
-        price = candles[-1]["c"]
-    if len(candles) >= 2:
-        # Use prior trading day's close for accurate daily % change
-        prev_close = candles[-2]["c"]
 
+def fetch_btc_coingecko():
+    url = "https://api.coingecko.com/api/v3/coins/bitcoin/ohlc?vs_currency=usd&days=365"
+    req = urllib.request.Request(url, headers={"User-Agent": "InvestFlow/1.0"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        rows = json.loads(resp.read().decode("utf-8"))
+    candles = []
+    for r in rows:
+        candles.append({
+            "t": int(r[0] // 1000),
+            "o": round(float(r[1]), 2),
+            "h": round(float(r[2]), 2),
+            "l": round(float(r[3]), 2),
+            "c": round(float(r[4]), 2),
+            "v": 0,
+        })
+    price = candles[-1]["c"] if candles else None
+    prev = candles[-2]["c"] if len(candles) >= 2 else price
     return {
-        "symbol": symbol,
-        "currency": meta.get("currency", "USD"),
-        "price": round(float(price), 4) if price is not None else None,
-        "prevClose": round(float(prev_close), 4) if prev_close is not None else None,
+        "symbol": "BTC-USD",
+        "currency": "USD",
+        "price": price,
+        "prevClose": prev,
         "candles": candles,
     }
 
@@ -103,14 +98,51 @@ def fetch_yahoo(symbol: str, range_str: str = "1y", interval: str = "1d") -> dic
 def main():
     assets = {}
     errors = {}
+
+    print("Downloading 1y market data via yfinance...")
+    data = yf.download(
+        SYMBOLS,
+        period="1y",
+        interval="1d",
+        group_by="ticker",
+        auto_adjust=False,
+        progress=False,
+        threads=False,
+    )
+
     for sym in SYMBOLS:
         try:
-            assets[sym] = fetch_yahoo(sym, "1y", "1d")
-            print(f"[OK] {sym}: price={assets[sym]['price']} ({len(assets[sym]['candles'])} candles)")
+            df = data[sym] if sym in data.columns.get_level_values(0) else None
+            candles = df_to_candles(df)
+            if not candles:
+                # Try individual ticker fallback
+                hist = yf.Ticker(sym).history(period="1y", interval="1d", auto_adjust=False)
+                candles = df_to_candles(hist)
+
+            if candles:
+                price = candles[-1]["c"]
+                prev_close = candles[-2]["c"] if len(candles) >= 2 else price
+                assets[sym] = {
+                    "symbol": sym,
+                    "currency": "TWD" if sym.endswith(".TW") else "USD",
+                    "price": price,
+                    "prevClose": prev_close,
+                    "candles": candles,
+                }
+                print(f"[OK] {sym}: price={price} ({len(candles)} candles)")
+            else:
+                raise ValueError("Empty candle data")
         except Exception as exc:
             errors[sym] = str(exc)
             print(f"[WARN] {sym}: {exc}")
-        time.sleep(0.25)
+
+    if "BTC-USD" not in assets:
+        try:
+            assets["BTC-USD"] = fetch_btc_coingecko()
+            errors.pop("BTC-USD", None)
+            print(f"[OK] BTC-USD (CoinGecko fallback): price={assets['BTC-USD']['price']}")
+        except Exception as exc:
+            errors["BTC-USD_cg"] = str(exc)
 
     fx_rate = None
     if "TWD=X" in assets and assets["TWD=X"].get("price"):
@@ -118,7 +150,7 @@ def main():
 
     payload = {
         "updatedAt": datetime.now(timezone.utc).isoformat(),
-        "source": "Yahoo Finance",
+        "source": "Yahoo Finance (yfinance)",
         "fxRateUsdTwd": fx_rate,
         "assets": assets,
         "errors": errors,
@@ -126,7 +158,7 @@ def main():
 
     OUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     OUT_FILE.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    print(f"Wrote {OUT_FILE} with {len(assets)} symbols.")
+    print(f"Wrote {OUT_FILE} with {len(assets)}/{len(SYMBOLS)} symbols.")
 
 
 if __name__ == "__main__":
