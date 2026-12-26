@@ -1686,6 +1686,190 @@ async function renderStrategyView() {
   await runBacktest();
 }
 
+/* ---------- Lazy Sector Rotation & Top Leaders Radar ---------- */
+let sectorRadarData = null;
+let radarFilter = "ALL";
+
+function lightBadgeHtml(light, verdict) {
+  const icon = light === "green" ? "🟢" : light === "yellow" ? "🟡" : light === "red" ? "🔴" : "⚪";
+  return `<span class="light-badge light-${light}">${icon} ${verdict}</span>`;
+}
+
+function scoreColor(score) {
+  if (score >= 70) return "#16a34a";
+  if (score >= 50) return "#d97706";
+  return "#dc2626";
+}
+
+async function loadSectorRadar() {
+  if (sectorRadarData) return sectorRadarData;
+  try {
+    const res = await fetch(`./sector-radar.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return null;
+    sectorRadarData = await res.json();
+    return sectorRadarData;
+  } catch {
+    return null;
+  }
+}
+
+async function renderRadarView() {
+  const data = await loadSectorRadar();
+  const sumEl = document.getElementById("radar-summary-grid");
+  const picksEl = document.getElementById("radar-picks-grid");
+  const listEl = document.getElementById("radar-sectors-list");
+
+  if (!data || !data.sectors) {
+    sumEl.innerHTML = `<div class="radar-sum-card"><p style="margin:0;color:var(--text-muted);">板塊雷達資料尚未載入，請稍後重新整理。</p></div>`;
+    picksEl.innerHTML = "";
+    listEl.innerHTML = "";
+    return;
+  }
+
+  const spy20 = data.benchmarks20d?.SPY ?? 0;
+  const tw20 = data.benchmarks20d?.["0050.TW"] ?? 0;
+  document.getElementById("radar-meta-info").textContent =
+    `資料日：${data.tradeDate} · 基準近月表現：SPY ${formatPct(spy20)} / 0050 ${formatPct(tw20)} · 紅黃綠燈自動分級`;
+
+  // 1. 3-second lazy summary (Top 3 strong sectors vs Weakest 2 sectors)
+  const topS = data.lazySummary?.topSectors || [];
+  const weakS = data.lazySummary?.weakSectors || [];
+  sumEl.innerHTML = `
+    <div class="radar-sum-card">
+      <h3>🔥 資金最集中板塊 TOP 3（優先從這裡找龍頭）</h3>
+      ${topS
+        .map(
+          (s, idx) => `
+          <div class="radar-sum-row">
+            <span><strong>#${idx + 1} ${s.name}</strong> <span class="mono" style="color:var(--text-muted);font-size:11px;">${s.etf}</span></span>
+            <span class="mono ${pnlClass(s.ret20d)}">近月 ${formatPct(s.ret20d)} · ${s.score}分</span>
+          </div>`
+        )
+        .join("")}
+    </div>
+    <div class="radar-sum-card">
+      <h3>🧊 目前相對偏弱板塊（資金流出・先避開）</h3>
+      ${weakS
+        .map(
+          (s) => `
+          <div class="radar-sum-row">
+            <span><strong>${s.name}</strong> <span class="mono" style="color:var(--text-muted);font-size:11px;">${s.etf}</span></span>
+            <span class="mono ${pnlClass(s.ret20d)}">近月 ${formatPct(s.ret20d)} · ${s.score}分</span>
+          </div>`
+        )
+        .join("")}
+    </div>
+  `;
+
+  // 2. Top 6 green picks
+  const picks = data.lazySummary?.topPicks || [];
+  picksEl.innerHTML = picks.length
+    ? picks
+        .map(
+          (p) => `
+          <div class="pick-card">
+            <div class="pick-top">
+              <div>
+                <strong>${p.name}</strong>
+                <div class="mono" style="font-size:11px;color:var(--text-muted);">${p.symbol} · ${p.sectorName}</div>
+              </div>
+              <span class="mono" style="font-weight:700;">${formatPrice(p.price, p.currency)}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+              ${lightBadgeHtml(p.light, p.verdict)}
+              <span class="mono ${pnlClass(p.ret20d)}" style="font-size:12px;">近月 ${formatPct(p.ret20d)}</span>
+            </div>
+            <p class="pick-reason">${p.reason}</p>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;">
+              <span class="mono" style="font-size:11px;color:var(--text-muted);">強度 ${p.score}/100 · RSI ${p.rsi}</span>
+              <a class="source-link" href="${p.sourceUrl}" target="_blank" rel="noopener noreferrer">Yahoo ↗</a>
+            </div>
+          </div>`
+        )
+        .join("")
+    : `<div style="color:var(--text-muted);padding:12px;">目前多數龍頭處於過熱或震盪整理，暫無綠燈首選，建議耐心等待拉回均線。</div>`;
+
+  // 3. Sector cards with leaders table
+  const filteredSectors = data.sectors.filter((sec) => {
+    if (radarFilter === "US") return sec.market === "US";
+    if (radarFilter === "TW") return sec.market === "TW";
+    return true;
+  });
+
+  listEl.innerHTML = filteredSectors
+    .map((sec, idx) => {
+      const etf = sec.etf;
+      const leaders =
+        radarFilter === "GREEN"
+          ? sec.leaders.filter((l) => l.light === "green")
+          : sec.leaders;
+      if (radarFilter === "GREEN" && !leaders.length) return "";
+
+      return `
+        <article class="panel">
+          <div class="sector-card-head">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <span class="sector-rank mono">#${idx + 1}</span>
+              <div>
+                <strong style="font-size:15px;">${sec.name}</strong>
+                <span class="mono" style="font-size:12px;color:var(--text-muted);margin-left:6px;">${etf.symbol} (${etf.name})</span>
+              </div>
+              ${lightBadgeHtml(etf.light, etf.verdict)}
+            </div>
+            <div class="sector-metrics mono">
+              <span>5日 <strong class="${pnlClass(etf.ret5d)}">${formatPct(etf.ret5d)}</strong></span>
+              <span>近月 <strong class="${pnlClass(etf.ret20d)}">${formatPct(etf.ret20d)}</strong></span>
+              <span>3月 <strong class="${pnlClass(etf.ret60d)}">${formatPct(etf.ret60d)}</strong></span>
+              <span class="score-bar-wrap">
+                <span>${etf.score}分</span>
+                <span class="score-bar-track"><span class="score-bar-fill" style="width:${etf.score}%;background:${scoreColor(etf.score)};"></span></span>
+              </span>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>板塊龍頭股</th>
+                  <th class="num">現價</th>
+                  <th class="num">近5日</th>
+                  <th class="num">近1月</th>
+                  <th class="num">vs ${sec.benchmark}</th>
+                  <th class="num">RSI</th>
+                  <th>懶人結論</th>
+                  <th>一句話理由</th>
+                  <th class="actions-col">來源</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${leaders
+                  .map(
+                    (l) => `
+                    <tr>
+                      <td>
+                        <strong>${l.name}</strong>
+                        <div class="mono" style="font-size:11px;color:var(--text-muted);">${l.symbol}</div>
+                      </td>
+                      <td class="num mono">${formatPrice(l.price, l.currency)}</td>
+                      <td class="num mono ${pnlClass(l.ret5d)}">${formatPct(l.ret5d)}</td>
+                      <td class="num mono ${pnlClass(l.ret20d)}">${formatPct(l.ret20d)}</td>
+                      <td class="num mono ${pnlClass(l.rs20d)}">${formatPct(l.rs20d)}</td>
+                      <td class="num mono">${l.rsi}</td>
+                      <td>${lightBadgeHtml(l.light, l.verdict)}</td>
+                      <td style="font-size:12px;color:var(--text-muted);min-width:190px;">${l.reason}</td>
+                      <td class="actions-col"><a class="source-link" href="${l.sourceUrl}" target="_blank" rel="noopener noreferrer">Yahoo ↗</a></td>
+                    </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        </article>`;
+    })
+    .join("");
+}
+
 /* ---------- Navigation & Events ---------- */
 function switchView(viewName) {
   currentView = viewName;
@@ -1699,6 +1883,7 @@ function switchView(viewName) {
   if (viewName === "market") renderMarketView();
   if (viewName === "watchlist") renderWatchlist();
   if (viewName === "whales") renderWhalesView();
+  if (viewName === "radar") renderRadarView();
   if (viewName === "strategy") renderStrategyView();
 }
 
@@ -2032,6 +2217,15 @@ function bindEvents() {
   ["bt-symbol", "bt-mode", "bt-fast-ma", "bt-slow-ma", "bt-atr-mult", "bt-risk-pct"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.addEventListener("change", runBacktest);
+  });
+
+  document.querySelectorAll("[data-radar-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-radar-filter]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      radarFilter = btn.dataset.radarFilter;
+      renderRadarView();
+    });
   });
 
   window.addEventListener("resize", () => {

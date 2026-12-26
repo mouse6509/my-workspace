@@ -30,6 +30,7 @@
         <button class="nav-tab" data-view="market" id="tab-market">看盤 &amp; 技術分析</button>
         <button class="nav-tab" data-view="watchlist" id="tab-watchlist">觀察名單 &amp; 筆記</button>
         <button class="nav-tab" data-view="whales" id="tab-whales">美股大戶 &amp; 日報</button>
+        <button class="nav-tab" data-view="radar" id="tab-radar">懶人板塊雷達</button>
         <button class="nav-tab" data-view="strategy" id="tab-strategy">策略回測 &amp; 風控</button>
       </nav>
 
@@ -712,6 +713,40 @@
             </table>
           </div>
         </article>
+      </section>
+      <!-- VIEW 6: LAZY SECTOR ROTATION & TOP LEADERS RADAR -->
+      <section class="view" id="view-radar">
+        <article class="panel">
+          <div class="panel-header" style="margin-bottom:10px;">
+            <div>
+              <h2>懶人板塊強弱雷達 &amp; 各類股龍頭體檢</h2>
+              <span class="panel-hint" id="radar-meta-info">先看錢流向哪個板塊，再看最強板塊的前幾大龍頭股（紅黃綠燈 3 秒判斷）</span>
+            </div>
+            <div class="filter-pills" id="radar-filters">
+              <button class="pill active" data-radar-filter="ALL">全部板塊</button>
+              <button class="pill" data-radar-filter="US">美股 8 大類股</button>
+              <button class="pill" data-radar-filter="TW">台股龍頭</button>
+              <button class="pill" data-radar-filter="GREEN">只看綠燈強勢</button>
+            </div>
+          </div>
+
+          <div class="radar-summary-grid" id="radar-summary-grid"></div>
+        </article>
+
+        <!-- Lazy Green Picks Strip -->
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>⭐ 本日懶人精選關注名單（綠燈龍頭 TOP 6）</h2>
+              <span class="panel-hint">自動篩選：均線多頭排列 ＋ 相對大盤強勢 ＋ RSI 未過熱（不追高，拉回均線優先觀察）</span>
+            </div>
+            <span class="badge">紅綠燈自動篩選</span>
+          </div>
+          <div class="radar-picks-grid" id="radar-picks-grid"></div>
+        </article>
+
+        <!-- Ranked Sector Cards with Top Leaders -->
+        <div class="radar-sectors-list" id="radar-sectors-list"></div>
       </section>
     </main>
   </div>

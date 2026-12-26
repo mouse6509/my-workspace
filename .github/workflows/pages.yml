@@ -35,21 +35,26 @@ jobs:
       - name: Fetch latest market quotes & history
         run: python3 investment-app/scripts/update_market_data.py
 
-      - name: Generate US whale & weekday daily report
+      - name: Generate US whale & weekday daily report + sector radar
         run: |
           if [ "${{ github.event_name }}" != "schedule" ] || [ "${{ github.event.schedule }}" = "15 22 * * 1-5" ] || [ ! -f investment-app/data/daily-reports.json ]; then
             python3 investment-app/scripts/generate_daily_report.py
           else
             cp investment-app/data/daily-reports.json investment-app/public/daily-reports.json
           fi
+          if [ "${{ github.event_name }}" != "schedule" ] || [ "${{ github.event.schedule }}" = "15 22 * * 1-5" ] || [ ! -f investment-app/data/sector-radar.json ]; then
+            python3 investment-app/scripts/generate_sector_radar.py
+          else
+            cp investment-app/data/sector-radar.json investment-app/public/sector-radar.json
+          fi
 
-      - name: Archive weekday daily report to repository
+      - name: Archive weekday daily report & sector radar to repository
         run: |
-          if [ -f investment-app/data/daily-reports.json ] && ! git diff --quiet investment-app/data/daily-reports.json 2>/dev/null || [ -n "$(git status --porcelain investment-app/data/daily-reports.json)" ]; then
+          if [ -n "$(git status --porcelain investment-app/data/)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add investment-app/data/daily-reports.json
-            git commit -m "chore: archive US weekday daily report [skip ci]"
+            git add investment-app/data/
+            git commit -m "chore: archive weekday daily report & sector radar [skip ci]"
             git push origin HEAD:main || true
           fi
 
