@@ -18,9 +18,14 @@ const DEFAULT_ASSETS = [
   { symbol: "2454.TW", name: "聯發科", category: "TW", currency: "TWD", basePrice: 3515.0, prevClose: 3480.0 },
   { symbol: "VOO", name: "Vanguard S&P 500", category: "US", currency: "USD", basePrice: 680.68, prevClose: 678.0 },
   { symbol: "QQQ", name: "Invesco QQQ", category: "US", currency: "USD", basePrice: 680.84, prevClose: 678.0 },
-  { symbol: "NVDA", name: "NVIDIA", category: "US", currency: "USD", basePrice: 141.83, prevClose: 140.0 },
-  { symbol: "AAPL", name: "Apple", category: "US", currency: "USD", basePrice: 345.67, prevClose: 344.0 },
-  { symbol: "MSFT", name: "Microsoft", category: "US", currency: "USD", basePrice: 466.63, prevClose: 464.0 },
+  { symbol: "NVDA", name: "NVIDIA 輝達", category: "US", currency: "USD", basePrice: 141.83, prevClose: 140.0 },
+  { symbol: "AAPL", name: "Apple 蘋果", category: "US", currency: "USD", basePrice: 345.67, prevClose: 344.0 },
+  { symbol: "MSFT", name: "Microsoft 微軟", category: "US", currency: "USD", basePrice: 466.63, prevClose: 464.0 },
+  { symbol: "AMZN", name: "Amazon 亞馬遜", category: "US", currency: "USD", basePrice: 225.0, prevClose: 223.0 },
+  { symbol: "GOOGL", name: "Alphabet (Google)", category: "US", currency: "USD", basePrice: 195.0, prevClose: 193.0 },
+  { symbol: "META", name: "Meta", category: "US", currency: "USD", basePrice: 605.0, prevClose: 600.0 },
+  { symbol: "TSLA", name: "Tesla 特斯拉", category: "US", currency: "USD", basePrice: 393.5, prevClose: 394.0 },
+  { symbol: "AVGO", name: "Broadcom 博通", category: "US", currency: "USD", basePrice: 235.0, prevClose: 232.0 },
   { symbol: "^TWII", name: "台灣加權指數 (TAIEX)", category: "INDEX", currency: "TWD", basePrice: 23000, prevClose: 22900 },
   { symbol: "NQ=F", name: "小那斯達克期貨 (NQ)", category: "INDEX", currency: "USD", basePrice: 21500, prevClose: 21400 },
   { symbol: "ES=F", name: "小 S&P 500 期貨 (ES)", category: "INDEX", currency: "USD", basePrice: 6050, prevClose: 6020 },
@@ -29,6 +34,89 @@ const DEFAULT_ASSETS = [
   { symbol: "GC=F", name: "黃金 (Gold)", category: "COMMODITY", currency: "USD", basePrice: 3646.7, prevClose: 3618.6 },
   { symbol: "SI=F", name: "白銀 (Silver)", category: "COMMODITY", currency: "USD", basePrice: 42.42, prevClose: 42.1 },
   { symbol: "CL=F", name: "WTI 原油 (Oil)", category: "COMMODITY", currency: "USD", basePrice: 80.93, prevClose: 80.2 },
+];
+
+const TECH_GIANTS_WATCHLIST = [
+  {
+    symbol: "NVDA",
+    name: "NVIDIA 輝達",
+    category: "US",
+    tag: "波段觀察",
+    targetBuy: "",
+    targetSell: "",
+    thesis: "AI 算力晶片與 CUDA 生態系絕對龍頭，資料中心需求為核心成長引擎。",
+    risks: "波動度高且估值敏感，財報前後容易劇烈震盪，建議等拉回月季線分批觀察。",
+  },
+  {
+    symbol: "AAPL",
+    name: "Apple 蘋果",
+    category: "US",
+    tag: "長期核心",
+    targetBuy: "",
+    targetSell: "",
+    thesis: "全球消費性電子與服務生態系護城河深厚，現金流充沛且持續回購庫藏股。",
+    risks: "硬體換機週期趨緩與中國市場競爭，適合當防禦型科技核心部位。",
+  },
+  {
+    symbol: "MSFT",
+    name: "Microsoft 微軟",
+    category: "US",
+    tag: "長期核心",
+    targetBuy: "",
+    targetSell: "",
+    thesis: "企業雲端 Azure + Office/Copilot 訂閱現金牛，體質最穩健的 AI 巨頭之一。",
+    risks: "AI 資本支出龐大，需持續追蹤雲端成長率與毛利率變化。",
+  },
+  {
+    symbol: "AMZN",
+    name: "Amazon 亞馬遜",
+    category: "US",
+    tag: "長期核心",
+    targetBuy: "",
+    targetSell: "",
+    thesis: "全球最大雲端服務 AWS 加上電商與高毛利廣告業務，營運槓桿持續放大。",
+    risks: "消費景氣放緩與雲端同業競爭，留意資本支出對自由現金流的影響。",
+  },
+  {
+    symbol: "GOOGL",
+    name: "Alphabet (Google)",
+    category: "US",
+    tag: "長期核心",
+    targetBuy: "",
+    targetSell: "",
+    thesis: "搜尋、YouTube 與 Google Cloud 三大引擎，AI 模型與自研晶片 TPU 垂直整合。",
+    risks: "反壟斷監管風險與 AI 搜尋商業模式轉型期波動。",
+  },
+  {
+    symbol: "META",
+    name: "Meta",
+    category: "US",
+    tag: "波段觀察",
+    targetBuy: "",
+    targetSell: "",
+    thesis: "擁有全球最大社群流量池，AI 推薦演算法顯著提升廣告轉換率與營收成長。",
+    risks: "廣告支出受總經景氣循環影響，並需觀察 AI／元宇宙資本支出回收效率。",
+  },
+  {
+    symbol: "TSLA",
+    name: "Tesla 特斯拉",
+    category: "US",
+    tag: "波段觀察",
+    targetBuy: "",
+    targetSell: "",
+    thesis: "電動車、儲能系統與自駕 FSD／機器人題材兼具，屬於高彈性科技巨頭。",
+    risks: "股價波動極大且受消息面與毛利率影響顯著，嚴控單一部位倉位與停損。",
+  },
+  {
+    symbol: "AVGO",
+    name: "Broadcom 博通",
+    category: "US",
+    tag: "波段觀察",
+    targetBuy: "",
+    targetSell: "",
+    thesis: "客製化 AI 晶片 (ASIC) 與高速網通晶片龍頭，加上企業軟體穩定現金流。",
+    risks: "高度仰賴大型雲端客戶資本支出週期，忌追高，以均線拉回操作為主。",
+  },
 ];
 
 function createDefaultState() {
@@ -42,14 +130,16 @@ function createDefaultState() {
     assets: JSON.parse(JSON.stringify(DEFAULT_ASSETS)),
     transactions: [],
     holdingsClearedV2: true,
+    addedTechGiantsWatchlistV1: true,
     watchlist: [
+      ...JSON.parse(JSON.stringify(TECH_GIANTS_WATCHLIST)),
       {
         symbol: "2330.TW",
         name: "台積電",
         category: "TW",
         tag: "長期核心",
-        targetBuy: 980,
-        targetSell: 1200,
+        targetBuy: "",
+        targetSell: "",
         thesis: "先進製程與 AI 晶片代工龍頭，長期護城河穩固，適合逢回分批佈局。",
         risks: "注意地緣政治與資本支出週期波動，單一持股不超過總資產 30%。",
       },
@@ -58,8 +148,8 @@ function createDefaultState() {
         name: "Vanguard S&P 500",
         category: "US",
         tag: "定期定額",
-        targetBuy: 520,
-        targetSell: 620,
+        targetBuy: "",
+        targetSell: "",
         thesis: "追蹤美國前 500 大企業，費用率僅 0.03%，最適合新手作為美股核心部位。",
         risks: "美股估值偏高時回檔幅度可能達 10-20%，需維持紀律分批扣款。",
       },
@@ -68,8 +158,8 @@ function createDefaultState() {
         name: "Bitcoin (BTC)",
         category: "CRYPTO",
         tag: "波段觀察",
-        targetBuy: 85000,
-        targetSell: 120000,
+        targetBuy: "",
+        targetSell: "",
         thesis: "總量固定 2,100 萬枚，現貨 ETF 帶來機構資金，作為高彈性衛星配置。",
         risks: "波動極大（單日可能 ±10%），嚴格控制倉位在總資產 5%~10% 以內。",
       },
@@ -78,8 +168,8 @@ function createDefaultState() {
         name: "黃金 (Gold)",
         category: "COMMODITY",
         tag: "避險配置",
-        targetBuy: 2500,
-        targetSell: 2900,
+        targetBuy: "",
+        targetSell: "",
         thesis: "對抗通膨與降息週期受惠，與股市相關性低，可降低整體投資組合波動。",
         risks: "黃金本身不產生現金流與股息，主要功能為資產避險而非高成長。",
       },
@@ -88,8 +178,8 @@ function createDefaultState() {
         name: "白銀 (Silver)",
         category: "COMMODITY",
         tag: "波段觀察",
-        targetBuy: 28,
-        targetSell: 36,
+        targetBuy: "",
+        targetSell: "",
         thesis: "兼具貴金屬避險與太陽能／電子工業需求雙重題材。",
         risks: "價格波動度明顯高於黃金，需注意工業需求降溫風險。",
       },
@@ -98,8 +188,8 @@ function createDefaultState() {
         name: "WTI 原油 (Oil)",
         category: "COMMODITY",
         tag: "波段觀察",
-        targetBuy: 65,
-        targetSell: 82,
+        targetBuy: "",
+        targetSell: "",
         thesis: "觀察全球景氣與通膨領先指標，地緣衝突時容易出現短線脈衝。",
         risks: "受 OPEC+ 產量政策與總經需求影響劇烈，不適合長期盲目追高。",
       },
@@ -111,7 +201,7 @@ function createDefaultState() {
 let state = loadState();
 let currentView = "portfolio";
 let selectedSymbol = "2330.TW";
-let selectedWatchlistSymbol = state.watchlist[0]?.symbol || "2330.TW";
+let selectedWatchlistSymbol = state.watchlist[0]?.symbol || "NVDA";
 let watchlistFilter = "ALL";
 let chartRange = "3mo";
 let chartType = "candle";
@@ -126,16 +216,28 @@ function loadState() {
     if (!raw) return createDefaultState();
     const parsed = JSON.parse(raw);
     const merged = { ...createDefaultState(), ...parsed };
+    let mutated = false;
     if (!parsed.holdingsClearedV2) {
       merged.transactions = [];
       merged.holdingsClearedV2 = true;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+      mutated = true;
+    }
+    if (!parsed.addedTechGiantsWatchlistV1) {
+      const existingWl = new Set((merged.watchlist || []).map((w) => w.symbol));
+      const toPrepend = TECH_GIANTS_WATCHLIST.filter((item) => !existingWl.has(item.symbol)).map((item) => ({ ...item }));
+      merged.watchlist = [...toPrepend, ...(merged.watchlist || [])];
+      merged.addedTechGiantsWatchlistV1 = true;
+      mutated = true;
     }
     const existingSyms = new Set((merged.assets || []).map((a) => a.symbol));
     for (const defAsset of DEFAULT_ASSETS) {
       if (!existingSyms.has(defAsset.symbol)) {
         merged.assets.push({ ...defAsset });
+        mutated = true;
       }
+    }
+    if (mutated) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
     }
     return merged;
   } catch {
