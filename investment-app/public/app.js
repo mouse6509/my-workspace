@@ -40,13 +40,8 @@ function createDefaultState() {
       fxRate: 32.5,
     },
     assets: JSON.parse(JSON.stringify(DEFAULT_ASSETS)),
-    transactions: [
-      { id: "tx-1", date: "2026-06-15", type: "BUY", symbol: "0050.TW", name: "元大台灣50", category: "TW", qty: 1000, price: 178.0, note: "定期定額核心配置" },
-      { id: "tx-2", date: "2026-08-20", type: "BUY", symbol: "2330.TW", name: "台積電", category: "TW", qty: 200, price: 960.0, note: "拉回季線分批買進" },
-      { id: "tx-3", date: "2026-09-10", type: "BUY", symbol: "VOO", name: "Vanguard S&P 500", category: "US", qty: 6, price: 512.0, note: "美股大盤長期持有" },
-      { id: "tx-4", date: "2026-10-05", type: "BUY", symbol: "BTC-USD", name: "Bitcoin (BTC)", category: "CRYPTO", qty: 0.04, price: 78500, note: "小額配置數位黃金" },
-      { id: "tx-5", date: "2026-11-12", type: "BUY", symbol: "GC=F", name: "黃金 (Gold)", category: "COMMODITY", qty: 1, price: 2540, note: "避險資產配置" },
-    ],
+    transactions: [],
+    holdingsClearedV2: true,
     watchlist: [
       {
         symbol: "2330.TW",
@@ -131,6 +126,11 @@ function loadState() {
     if (!raw) return createDefaultState();
     const parsed = JSON.parse(raw);
     const merged = { ...createDefaultState(), ...parsed };
+    if (!parsed.holdingsClearedV2) {
+      merged.transactions = [];
+      merged.holdingsClearedV2 = true;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+    }
     const existingSyms = new Set((merged.assets || []).map((a) => a.symbol));
     for (const defAsset of DEFAULT_ASSETS) {
       if (!existingSyms.has(defAsset.symbol)) {

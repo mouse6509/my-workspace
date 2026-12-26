@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """
-Send the InvestFlow morning US Smart-Money & Market Brief via LINE Official Account
-(LINE Messaging API).
+Send a concise InvestFlow morning Market Brief via LINE Official Account
+(LINE Messaging API). Detailed US whale / SEC / CFTC data stays on the web app.
 
 Environment variables:
   LINE_CHANNEL_ACCESS_TOKEN  (required) Long-lived Channel Access Token from LINE Developers
   LINE_USER_ID               (optional) Target LINE User ID (U...) or Group ID (C...).
-                             If omitted, uses Messaging API Broadcast to all followers of the
-                             personal LINE Official Account.
+                             If omitted, uses Messaging API Broadcast to all followers.
   LINE_DRY_RUN               (optional) Set to "1" to print the formatted message without sending.
 """
 
@@ -43,100 +42,56 @@ def fmt_pct(val):
 
 def build_message(report: dict, market: dict | None) -> str:
     date_str = report.get("date", "")
-    lines = [f"📊 InvestFlow 美股大戶早報 ({date_str})", ""]
+    lines = [f"📊 InvestFlow 每日早報 ({date_str})", ""]
 
-    # 1. Summary bullets
-    summary = report.get("summary") or []
+    # 1. Concise market summary (first 2 bullets: overall mood + top movers)
+    summary = [
+        b for b in (report.get("summary") or [])
+        if "SEC EDGAR" not in b and "CFTC" not in b
+    ]
     if summary:
-        lines.append("【今日盤勢重點】")
-        for b in summary[:4]:
+        lines.append("【盤勢重點】")
+        for b in summary[:2]:
             lines.append(f"• {b}")
         lines.append("")
 
-    # 2. Key US benchmarks & futures / cross-market prices
+    # 2. Key quotes snapshot (US ETFs, Index Futures, BTC, Gold/Silver/Oil)
     bmap = {b["symbol"]: b for b in (report.get("benchmarks") or [])}
     m_assets = (market or {}).get("assets", {})
 
-    lines.append("【關鍵市場報價】")
-    key_pairs = [
-        ("SPY", "SPY"),
-        ("QQQ", "QQQ"),
-        ("^VIX", "VIX"),
-    ]
-    row1 = []
-    for sym, label in key_pairs:
+    lines.append("【重點報價】")
+    us_row = []
+    for sym, label in [("SPY", "SPY"), ("QQQ", "QQQ"), ("^VIX", "VIX")]:
         if sym in bmap:
             b = bmap[sym]
-            row1.append(f"{label} {b['price']} ({fmt_pct(b['changePct'])})")
-    if row1:
-        lines.append(" / ".join(row1))
+            us_row.append(f"{label} {b['price']} ({fmt_pct(b['changePct'])})")
+    if us_row:
+        lines.append("美股：" + "｜".join(us_row))
 
-    futures_list = [
-        ("NQ=F", "小那NQ"),
-        ("ES=F", "小SP"),
-        ("^TWII", "加權"),
-        ("BTC-USD", "BTC"),
-        ("GC=F", "黃金"),
-        ("CL=F", "原油"),
-    ]
-    fut_parts = []
-    for sym, label in futures_list:
-        a = m_assets.get(sym)
-        if a and a.get("price") is not None:
-            price = a["price"]
-            prev = a.get("prevClose")
-            chg = ((price - prev) / prev * 100.0) if prev else None
-            p_str = f"{price:,.0f}" if price >= 1000 else f"{price:.2f}"
-            fut_parts.append(f"{label} {p_str} ({fmt_pct(chg)})")
-    if fut_parts:
-        lines.append("｜".join(fut_parts[:3]))
-        if len(fut_parts) > 3:
-            lines.append("｜".join(fut_parts[3:]))
+    def format_group(pairs):
+        parts = []
+        for sym, label in pairs:
+            a = m_assets.get(sym)
+            if a and a.get("price") is not None:
+                price = a["price"]
+                prev = a.get("prevClose")
+                chg = ((price - prev) / prev * 100.0) if prev else None
+                p_str = f"{price:,.0f}" if price >= 1000 else f"{price:.2f}"
+                parts.append(f"{label} {p_str} ({fmt_pct(chg)})")
+        return "｜".join(parts)
+
+    fut_str = format_group([("NQ=F", "小那"), ("ES=F", "小SP"), ("^TWII", "加權")])
+    if fut_str:
+        lines.append("指數：" + fut_str)
+
+    alt_str = format_group([("BTC-USD", "BTC"), ("GC=F", "金"), ("SI=F", "銀"), ("CL=F", "油")])
+    if alt_str:
+        lines.append("商品：" + alt_str)
+
     lines.append("")
+    lines.append(f"🔗 完整美股大戶動向與日報：\n{SITE_URL}")
 
-    # 3. Top unusual volume / institutional flow
-    flows = report.get("volumeFlow") or []
-    if flows:
-        lines.append("【美股異常量能資金流 TOP 3】")
-        for f in flows[:3]:
-            lines.append(
-                f"• {f['symbol']} ${f['price']:.2f} ({fmt_pct(f['changePct'])}) "
-                f"量比 {f['relVol']:.2f}x｜{f['signal']}"
-            )
-        lines.append("")
-
-    # 4. SEC Form 4 / 13D / 13G Insiders
-    insiders = report.get("secInsiders") or []
-    if insiders:
-        lines.append("【SEC 官方內部人／大股東申報】")
-        for x in insiders[:3]:
-            who = x.get("insider") or "內部人"
-            val_part = (
-                f" 約 ${abs(x['estValueUsd']):,.0f}"
-                if x.get("estValueUsd")
-                else (f" {abs(x['shares']):,}股" if x.get("shares") else "")
-            )
-            lines.append(f"• {x['filingDate']} {x['ticker']} ({x['form']}) {who}：{x['action']}{val_part}")
-            if x.get("sourceUrl"):
-                lines.append(f"  來源：{x['sourceUrl']}")
-        lines.append("")
-
-    # 5. CFTC COT highlights
-    cot = report.get("cftcCot") or []
-    if cot:
-        lines.append("【CFTC 期貨大戶淨部位 (COT)】")
-        for c in cot[:4]:
-            net = c.get("net", 0)
-            lines.append(f"• {c['market']}：{net:+,} 口 ({c['reportDate']})")
-        lines.append("")
-
-    lines.append(f"🔗 完整大戶日報與官方原文來源：\n{SITE_URL}")
-
-    # LINE text message limit is 5000 characters
-    msg = "\n".join(lines).strip()
-    if len(msg) > 4900:
-        msg = msg[:4890] + "\n...(完整內容請點擊網站)"
-    return msg
+    return "\n".join(lines).strip()
 
 
 def send_line_message(token: str, user_id: str, text: str):
