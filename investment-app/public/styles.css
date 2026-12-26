@@ -949,6 +949,87 @@ input:focus, select:focus, textarea:focus {
   text-decoration: underline;
 }
 
+/* Strategy & Risk Sizer View */
+.strategy-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.risk-result-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.risk-kpi-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.risk-mini-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.risk-big-num {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.risk-med-num {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.order-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.order-step {
+  background: var(--surface-alt);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.order-step-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.order-step-val {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.bt-controls {
+  display: grid;
+  grid-template-columns: 1.3fr 1.6fr 0.7fr 0.7fr 0.7fr 0.7fr;
+  gap: 10px;
+}
+
+.bt-legend {
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
 @media (max-width: 1024px) {
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .portfolio-grid { grid-template-columns: 1fr; }
@@ -957,6 +1038,8 @@ input:focus, select:focus, textarea:focus {
   .insight-grid { grid-template-columns: 1fr; }
   .benchmark-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .whales-bottom-grid { grid-template-columns: 1fr; }
+  .strategy-grid { grid-template-columns: 1fr; }
+  .bt-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 640px) {
@@ -987,4 +1070,6 @@ input:focus, select:focus, textarea:focus {
   .rsi-container { height: 95px; }
   .watchlist-add-form { grid-template-columns: 1fr; }
   .benchmark-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .risk-kpi-row { grid-template-columns: 1fr; }
+  .bt-controls { grid-template-columns: 1fr; }
 }

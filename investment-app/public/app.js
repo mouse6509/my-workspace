@@ -1286,6 +1286,406 @@ async function renderWhalesView() {
     : `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:18px;">暫無 13F 申報紀錄</td></tr>`;
 }
 
+/* ---------- Strategy Backtester & Futures ATR Risk Sizer ---------- */
+const FUTURES_CONTRACTS = {
+  MNQ: { symbol: "NQ=F", pointValue: 2, currency: "USD", defaultCap: 15000 },
+  MES: { symbol: "ES=F", pointValue: 5, currency: "USD", defaultCap: 15000 },
+  MYM: { symbol: "YM=F", pointValue: 0.5, currency: "USD", defaultCap: 10000 },
+  NQ: { symbol: "NQ=F", pointValue: 20, currency: "USD", defaultCap: 100000 },
+  ES: { symbol: "ES=F", pointValue: 50, currency: "USD", defaultCap: 100000 },
+  TMF: { symbol: "^TWII", pointValue: 10, currency: "TWD", defaultCap: 200000 },
+  MTX: { symbol: "^TWII", pointValue: 50, currency: "TWD", defaultCap: 500000 },
+};
+
+let lastEquitySeries = null;
+
+function calcATR(candles, period = 14) {
+  const atr = new Array(candles.length).fill(null);
+  if (candles.length <= period) return atr;
+  const trs = [candles[0].h - candles[0].l];
+  for (let i = 1; i < candles.length; i++) {
+    const h = candles[i].h;
+    const l = candles[i].l;
+    const pc = candles[i - 1].c;
+    trs.push(Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc)));
+  }
+  let sum = 0;
+  for (let i = 1; i <= period; i++) sum += trs[i];
+  atr[period] = sum / period;
+  for (let i = period + 1; i < candles.length; i++) {
+    atr[i] = (atr[i - 1] * (period - 1) + trs[i]) / period;
+  }
+  return atr;
+}
+
+async function updateRiskCalculator(resetEntry = false) {
+  const contractKey = document.getElementById("risk-contract").value;
+  const cfg = FUTURES_CONTRACTS[contractKey] || FUTURES_CONTRACTS.MNQ;
+  const side = document.getElementById("risk-side").value;
+  const currLabel = document.getElementById("risk-curr-label");
+  currLabel.textContent = cfg.currency;
+
+  const candles = await getCandlesForSymbol(cfg.symbol, "1y");
+  const atrArr = calcATR(candles, 14);
+  const latestClose = candles.length ? candles[candles.length - 1].c : getEffectivePrice(cfg.symbol);
+  const autoAtr = atrArr[atrArr.length - 1] || latestClose * 0.015;
+
+  const entryInput = document.getElementById("risk-entry");
+  if (resetEntry || !entryInput.value) {
+    entryInput.value = latestClose.toFixed(2);
+  }
+  const entry = parseFloat(entryInput.value) || latestClose;
+  const atrOverride = parseFloat(document.getElementById("risk-atr-override").value);
+  const atr = !Number.isNaN(atrOverride) && atrOverride > 0 ? atrOverride : autoAtr;
+
+  const atrPct = entry > 0 ? (atr / entry) * 100 : 0;
+  document.getElementById("risk-atr-badge").textContent =
+    `${cfg.symbol} 真實日線 ATR(14): ${atr.toFixed(1)} 點 (${atrPct.toFixed(2)}%)`;
+
+  const capital = parseFloat(document.getElementById("risk-capital").value) || cfg.defaultCap;
+  const riskPct = parseFloat(document.getElementById("risk-pct").value) || 1.5;
+  const atrMult = parseFloat(document.getElementById("risk-atr-mult").value) || 1.5;
+
+  const stopPoints = atr * atrMult;
+  const riskBudget = capital * (riskPct / 100);
+  const riskPerLot = stopPoints * cfg.pointValue;
+  const contracts = riskPerLot > 0 ? Math.floor(riskBudget / riskPerLot) : 0;
+
+  const prefix = cfg.currency === "TWD" ? "NT$" : "$";
+  document.getElementById("risk-out-contracts").textContent = `${contracts} 口`;
+  const statusEl = document.getElementById("risk-out-status");
+  if (contracts >= 1) {
+    statusEl.textContent = `符合風控（實際風險 ${prefix}${Math.round(contracts * riskPerLot).toLocaleString("en-US")}）`;
+    statusEl.style.color = "var(--down)";
+  } else {
+    statusEl.textContent = "單口風險超標！建議觀望、換更小合約或增加本金";
+    statusEl.style.color = "#dc2626";
+  }
+
+  document.getElementById("risk-out-budget").textContent = `${prefix}${Math.round(riskBudget).toLocaleString("en-US")}`;
+  document.getElementById("risk-out-per-lot").textContent =
+    `單口停損 ${stopPoints.toFixed(1)} 點 ≈ ${prefix}${Math.round(riskPerLot).toLocaleString("en-US")}`;
+
+  const dir = side === "LONG" ? 1 : -1;
+  const stopPrice = entry - dir * stopPoints;
+  const beTrigger = entry + dir * stopPoints * 1.5;
+  const tp2 = entry + dir * stopPoints * 2.0;
+  const tp3 = entry + dir * stopPoints * 3.0;
+
+  document.getElementById("risk-order-plan").innerHTML = `
+    <div class="order-step">
+      <span class="order-step-label">1. 初始防洗盤停損 (-1R · ${atrMult}x ATR)</span>
+      <strong class="order-step-val mono down">${stopPrice.toFixed(2)}</strong>
+    </div>
+    <div class="order-step">
+      <span class="order-step-label">2. 移至成本保本點 (+1.5R)</span>
+      <strong class="order-step-val mono">${beTrigger.toFixed(2)}</strong>
+    </div>
+    <div class="order-step">
+      <span class="order-step-label">3. 第一段分批停利 (+2R)</span>
+      <strong class="order-step-val mono up">${tp2.toFixed(2)}</strong>
+    </div>
+    <div class="order-step">
+      <span class="order-step-label">4. 大波段目標 / 移動停利 (+3R)</span>
+      <strong class="order-step-val mono up">${tp3.toFixed(2)}</strong>
+    </div>
+  `;
+}
+
+async function runBacktest() {
+  const symbol = document.getElementById("bt-symbol").value;
+  const mode = document.getElementById("bt-mode").value;
+  const fastPeriod = Math.max(3, parseInt(document.getElementById("bt-fast-ma").value, 10) || 10);
+  const slowPeriod = Math.max(fastPeriod + 5, parseInt(document.getElementById("bt-slow-ma").value, 10) || 50);
+  const atrMult = parseFloat(document.getElementById("bt-atr-mult").value) || 1.5;
+  const riskPct = parseFloat(document.getElementById("bt-risk-pct").value) || 1.5;
+
+  const candles = await getCandlesForSymbol(symbol, "1y");
+  if (!candles || candles.length < slowPeriod + 5) {
+    document.getElementById("bt-trades-tbody").innerHTML =
+      `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:18px;">歷史 K 線資料不足，無法執行回測。</td></tr>`;
+    return;
+  }
+
+  const maFast = calcSMA(candles, fastPeriod);
+  const maSlow = calcSMA(candles, slowPeriod);
+  const atr = calcATR(candles, 14);
+
+  const startIdx = Math.max(slowPeriod, 21);
+  const startCap = 10000;
+  let equity = startCap;
+  let peakEquity = startCap;
+  let maxDD = 0;
+
+  let pos = null; // { entryIdx, entryPrice, initStopDist, stopPrice, highestHigh, breakevenMoved, notionalRatio }
+  const trades = [];
+  const eqCurve = [];
+  const bhCurve = [];
+  const bhBase = candles[startIdx].c;
+
+  for (let i = startIdx; i < candles.length; i++) {
+    const bar = candles[i];
+    const prev = candles[i - 1];
+    const curAtr = atr[i] || bar.c * 0.015;
+    const fMA = maFast[i];
+    const sMA = maSlow[i];
+
+    // Manage open position
+    if (pos) {
+      let exitPrice = null;
+      let reason = "";
+
+      // Check hard / breakeven / trailing stop hit intraday
+      if (bar.l <= pos.stopPrice) {
+        exitPrice = Math.min(bar.o, pos.stopPrice);
+        reason = pos.trailingActive ? "ATR移動停利" : pos.breakevenMoved ? "保本出場" : "初始ATR停損";
+      } else {
+        if (bar.h > pos.highestHigh) pos.highestHigh = bar.h;
+        // Move to breakeven at +1.5R
+        if (!pos.breakevenMoved && bar.h >= pos.entryPrice + 1.5 * pos.initStopDist) {
+          pos.breakevenMoved = true;
+          pos.stopPrice = Math.max(pos.stopPrice, pos.entryPrice);
+        }
+        // Activate trailing stop at +2R (or breakout/pullback mode)
+        if (bar.h >= pos.entryPrice + 2.0 * pos.initStopDist) {
+          const trail = pos.highestHigh - 2.0 * curAtr;
+          if (trail > pos.stopPrice) {
+            pos.stopPrice = trail;
+            pos.trailingActive = true;
+          }
+        }
+        // Mode-specific close-based trend exit
+        if (mode === "ma_cross" && fMA < sMA) {
+          exitPrice = bar.c;
+          reason = "均線死亡交叉";
+        } else if (mode === "pullback" && pos.breakevenMoved && bar.c < fMA && bar.c < prev.c) {
+          exitPrice = bar.c;
+          reason = `跌破${fastPeriod}日線停利`;
+        }
+      }
+
+      if (exitPrice !== null) {
+        const rMult = (exitPrice - pos.entryPrice) / pos.initStopDist;
+        const rawReturn = (exitPrice - pos.entryPrice) / pos.entryPrice;
+        const deltaPct = Math.max(-riskPct * 1.5, rawReturn * pos.leverage * 100);
+        equity = equity * (1 + deltaPct / 100);
+        trades.push({
+          entryDate: new Date(candles[pos.entryIdx].t * 1000).toISOString().slice(0, 10),
+          entryPrice: pos.entryPrice,
+          exitDate: new Date(bar.t * 1000).toISOString().slice(0, 10),
+          exitPrice,
+          reason,
+          rMult,
+          deltaPct,
+        });
+        pos = null;
+      }
+    }
+
+    // Check new entry if flat
+    if (!pos && i < candles.length - 1 && fMA && sMA) {
+      let enter = false;
+      if (mode === "pullback") {
+        // Uptrend filter: close > slowMA & fastMA > slowMA; pullback touched near fastMA & closed green
+        const trendUp = bar.c > sMA && fMA > sMA;
+        const touchedPullback = bar.l <= fMA * 1.012 && bar.c >= fMA * 0.992 && bar.c >= bar.o;
+        enter = trendUp && touchedPullback;
+      } else if (mode === "breakout") {
+        let high20 = -Infinity;
+        for (let k = i - 20; k < i; k++) high20 = Math.max(high20, candles[k].h);
+        enter = bar.c > sMA && bar.c > high20;
+      } else if (mode === "ma_cross") {
+        const prevF = maFast[i - 1];
+        const prevS = maSlow[i - 1];
+        enter = prevF && prevS && prevF <= prevS && fMA > sMA;
+      }
+
+      if (enter) {
+        const initStopDist = Math.max(curAtr * atrMult, bar.c * 0.005);
+        // Position sizing: risk riskPct% of equity, cap leverage at 2.5x for realism
+        const rawLev = (riskPct / 100) / (initStopDist / bar.c);
+        const leverage = Math.min(2.5, Math.max(0.25, rawLev));
+        pos = {
+          entryIdx: i,
+          entryPrice: bar.c,
+          initStopDist,
+          stopPrice: bar.c - initStopDist,
+          highestHigh: bar.h,
+          breakevenMoved: false,
+          trailingActive: false,
+          leverage,
+        };
+      }
+    }
+
+    // Mark-to-market equity
+    let mtm = equity;
+    if (pos) {
+      const openRet = (bar.c - pos.entryPrice) / pos.entryPrice;
+      mtm = equity * (1 + openRet * pos.leverage);
+    }
+    if (mtm > peakEquity) peakEquity = mtm;
+    const dd = ((mtm - peakEquity) / peakEquity) * 100;
+    if (dd < maxDD) maxDD = dd;
+
+    eqCurve.push(mtm);
+    bhCurve.push(startCap * (bar.c / bhBase));
+  }
+
+  // Close open position at end of period for reporting
+  if (pos) {
+    const lastBar = candles[candles.length - 1];
+    const rMult = (lastBar.c - pos.entryPrice) / pos.initStopDist;
+    const deltaPct = ((lastBar.c - pos.entryPrice) / pos.entryPrice) * pos.leverage * 100;
+    equity = equity * (1 + deltaPct / 100);
+    trades.push({
+      entryDate: new Date(candles[pos.entryIdx].t * 1000).toISOString().slice(0, 10),
+      entryPrice: pos.entryPrice,
+      exitDate: new Date(lastBar.t * 1000).toISOString().slice(0, 10),
+      exitPrice: lastBar.c,
+      reason: "期末持倉中",
+      rMult,
+      deltaPct,
+    });
+  }
+
+  const totalRet = ((equity - startCap) / startCap) * 100;
+  const bhRet = ((candles[candles.length - 1].c - bhBase) / bhBase) * 100;
+  const wins = trades.filter((t) => t.rMult > 0);
+  const losses = trades.filter((t) => t.rMult <= 0);
+  const winRate = trades.length ? (wins.length / trades.length) * 100 : 0;
+  const avgWinR = wins.length ? wins.reduce((s, t) => s + t.rMult, 0) / wins.length : 0;
+  const avgLossR = losses.length ? Math.abs(losses.reduce((s, t) => s + t.rMult, 0) / losses.length) : 0;
+  const rrRatio = avgLossR > 0 ? avgWinR / avgLossR : avgWinR;
+  const grossWin = wins.reduce((s, t) => s + t.deltaPct, 0);
+  const grossLoss = Math.abs(losses.reduce((s, t) => s + t.deltaPct, 0));
+  const profitFactor = grossLoss > 0 ? grossWin / grossLoss : grossWin > 0 ? 9.99 : 0;
+
+  const retEl = document.getElementById("bt-kpi-return");
+  retEl.textContent = formatPct(totalRet);
+  retEl.className = `kpi-value mono ${pnlClass(totalRet)}`;
+  document.getElementById("bt-kpi-bh").textContent = `買進持有：${formatPct(bhRet)}`;
+
+  document.getElementById("bt-kpi-winrate").textContent = `${winRate.toFixed(1)}%`;
+  document.getElementById("bt-kpi-trades").textContent = `共 ${trades.length} 筆（勝 ${wins.length} / 敗 ${losses.length}）`;
+
+  document.getElementById("bt-kpi-rr").textContent = `${rrRatio.toFixed(2)} : 1`;
+  document.getElementById("bt-kpi-pf").textContent = `獲利因子：${profitFactor.toFixed(2)}`;
+
+  const mddEl = document.getElementById("bt-kpi-mdd");
+  mddEl.textContent = `${maxDD.toFixed(2)}%`;
+  mddEl.className = `kpi-value mono down`;
+  const d0 = new Date(candles[startIdx].t * 1000).toISOString().slice(0, 10);
+  const d1 = new Date(candles[candles.length - 1].t * 1000).toISOString().slice(0, 10);
+  document.getElementById("bt-kpi-period").textContent = `${d0} ~ ${d1}`;
+
+  lastEquitySeries = { eqCurve, bhCurve };
+  drawEquityCurve();
+
+  const tbody = document.getElementById("bt-trades-tbody");
+  tbody.innerHTML = trades.length
+    ? [...trades]
+        .reverse()
+        .map(
+          (t) => `
+          <tr>
+            <td class="mono">${t.entryDate}</td>
+            <td class="num mono">${t.entryPrice.toFixed(2)}</td>
+            <td class="mono">${t.exitDate}</td>
+            <td class="num mono">${t.exitPrice.toFixed(2)}</td>
+            <td><span class="badge ${t.rMult > 0 ? "badge-buy" : "badge-sell"}">${t.reason}</span></td>
+            <td class="num mono ${pnlClass(t.rMult)}"><strong>${t.rMult >= 0 ? "+" : ""}${t.rMult.toFixed(2)}R</strong></td>
+            <td class="num mono ${pnlClass(t.deltaPct)}">${formatPct(t.deltaPct)}</td>
+          </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:18px;">此參數在過去一年未觸發進場訊號，可嘗試調整快／慢均線天數。</td></tr>`;
+}
+
+function drawEquityCurve() {
+  if (!lastEquitySeries) return;
+  const { eqCurve, bhCurve } = lastEquitySeries;
+  const canvas = document.getElementById("equity-canvas");
+  if (!canvas || !eqCurve.length) return;
+
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.parentElement.clientWidth;
+  const h = canvas.parentElement.clientHeight;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+
+  const styles = getComputedStyle(document.body);
+  const borderColor = styles.getPropertyValue("--border").trim();
+  const mutedColor = styles.getPropertyValue("--text-muted").trim();
+
+  const pad = { top: 12, right: 64, bottom: 20, left: 10 };
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+
+  let minV = Infinity;
+  let maxV = -Infinity;
+  for (let i = 0; i < eqCurve.length; i++) {
+    minV = Math.min(minV, eqCurve[i], bhCurve[i]);
+    maxV = Math.max(maxV, eqCurve[i], bhCurve[i]);
+  }
+  const span = maxV - minV || 1;
+  minV -= span * 0.06;
+  maxV += span * 0.06;
+
+  const xFor = (i) => pad.left + (i / Math.max(1, eqCurve.length - 1)) * plotW;
+  const yFor = (v) => pad.top + ((maxV - v) / (maxV - minV)) * plotH;
+
+  ctx.font = "11px 'JetBrains Mono', monospace";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  for (let g = 0; g <= 3; g++) {
+    const val = maxV - (g / 3) * (maxV - minV);
+    const y = pad.top + (g / 3) * plotH;
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(w - pad.right, y);
+    ctx.stroke();
+    ctx.fillStyle = mutedColor;
+    ctx.fillText(`$${Math.round(val).toLocaleString("en-US")}`, w - pad.right + 6, y);
+  }
+
+  // Buy & Hold dashed line
+  ctx.strokeStyle = "#9ca3af";
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  bhCurve.forEach((v, i) => {
+    const x = xFor(i);
+    const y = yFor(v);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Strategy equity curve
+  ctx.strokeStyle = "#2563eb";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  eqCurve.forEach((v, i) => {
+    const x = xFor(i);
+    const y = yFor(v);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+}
+
+async function renderStrategyView() {
+  await updateRiskCalculator(false);
+  await runBacktest();
+}
+
 /* ---------- Navigation & Events ---------- */
 function switchView(viewName) {
   currentView = viewName;
@@ -1299,6 +1699,7 @@ function switchView(viewName) {
   if (viewName === "market") renderMarketView();
   if (viewName === "watchlist") renderWatchlist();
   if (viewName === "whales") renderWhalesView();
+  if (viewName === "strategy") renderStrategyView();
 }
 
 function initSuggestions() {
@@ -1608,8 +2009,34 @@ function bindEvents() {
     });
   }
 
+  const riskContract = document.getElementById("risk-contract");
+  if (riskContract) {
+    riskContract.addEventListener("change", () => {
+      const cfg = FUTURES_CONTRACTS[riskContract.value];
+      if (cfg) {
+        document.getElementById("risk-capital").value = cfg.defaultCap;
+        document.getElementById("risk-atr-override").value = "";
+      }
+      updateRiskCalculator(true);
+    });
+  }
+
+  ["risk-side", "risk-capital", "risk-pct", "risk-atr-mult", "risk-entry", "risk-atr-override"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("input", () => updateRiskCalculator(false));
+  });
+
+  const runBtBtn = document.getElementById("run-backtest-btn");
+  if (runBtBtn) runBtBtn.addEventListener("click", runBacktest);
+
+  ["bt-symbol", "bt-mode", "bt-fast-ma", "bt-slow-ma", "bt-atr-mult", "bt-risk-pct"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("change", runBacktest);
+  });
+
   window.addEventListener("resize", () => {
     if (currentView === "market") drawCharts();
+    if (currentView === "strategy") drawEquityCurve();
   });
 }
 

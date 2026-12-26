@@ -30,6 +30,7 @@
         <button class="nav-tab" data-view="market" id="tab-market">看盤 &amp; 技術分析</button>
         <button class="nav-tab" data-view="watchlist" id="tab-watchlist">觀察名單 &amp; 筆記</button>
         <button class="nav-tab" data-view="whales" id="tab-whales">美股大戶 &amp; 日報</button>
+        <button class="nav-tab" data-view="strategy" id="tab-strategy">策略回測 &amp; 風控</button>
       </nav>
 
       <div class="topbar-controls">
@@ -521,6 +522,196 @@
             </div>
           </article>
         </div>
+      </section>
+      <!-- VIEW 5: STRATEGY BACKTESTER & FUTURES RISK SIZER -->
+      <section class="view" id="view-strategy">
+        <!-- Part 1: Futures ATR Position Sizer -->
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>期貨防洗盤風控 &amp; 安全口數試算器（ATR 動態停損）</h2>
+              <span class="panel-hint">自動抓取真實日線 ATR(14) 計算防洗盤停損距離，反推安全口數與三段式條件單價位</span>
+            </div>
+            <span class="badge" id="risk-atr-badge">ATR(14): --</span>
+          </div>
+
+          <div class="strategy-grid">
+            <form id="risk-calc-form" class="tx-form">
+              <div class="form-row">
+                <label>
+                  <span>期貨合約商品</span>
+                  <select id="risk-contract">
+                    <option value="MNQ">MNQ 微那斯達克 ($2/點 · 追蹤 NQ=F)</option>
+                    <option value="MES">MES 微 S&amp;P 500 ($5/點 · 追蹤 ES=F)</option>
+                    <option value="MYM">MYM 微道瓊 ($0.5/點 · 追蹤 YM=F)</option>
+                    <option value="NQ">NQ 小那斯達克 ($20/點 · 追蹤 NQ=F)</option>
+                    <option value="ES">ES 小 S&amp;P 500 ($50/點 · 追蹤 ES=F)</option>
+                    <option value="TMF">TMF 微台指 (NT$10/點 · 追蹤 ^TWII)</option>
+                    <option value="MTX">MTX 小台指 (NT$50/點 · 追蹤 ^TWII)</option>
+                  </select>
+                </label>
+                <label>
+                  <span>交易方向</span>
+                  <select id="risk-side">
+                    <option value="LONG">順勢做多 (Long)</option>
+                    <option value="SHORT">順勢做空 (Short)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-row three-col">
+                <label>
+                  <span>期貨本金 (<span id="risk-curr-label">USD</span>)</span>
+                  <input type="number" id="risk-capital" value="15000" min="500" step="500" class="mono" />
+                </label>
+                <label>
+                  <span>單筆最大風險 (%)</span>
+                  <input type="number" id="risk-pct" value="1.5" min="0.5" max="5" step="0.25" class="mono" />
+                </label>
+                <label>
+                  <span>防洗盤 ATR 倍數</span>
+                  <input type="number" id="risk-atr-mult" value="1.5" min="0.5" max="3.5" step="0.1" class="mono" />
+                </label>
+              </div>
+              <div class="form-row">
+                <label>
+                  <span>預計進場價位</span>
+                  <input type="number" id="risk-entry" step="any" class="mono" placeholder="自動帶入最新收盤價" />
+                </label>
+                <label>
+                  <span>自訂 ATR 點數（留空自動算）</span>
+                  <input type="number" id="risk-atr-override" step="any" class="mono" placeholder="自動取近14日真實ATR" />
+                </label>
+              </div>
+            </form>
+
+            <div class="risk-result-box">
+              <div class="risk-kpi-row">
+                <div class="risk-mini-card">
+                  <span class="kpi-label">建議安全口數</span>
+                  <strong class="mono risk-big-num" id="risk-out-contracts">--</strong>
+                  <span class="panel-hint" id="risk-out-status">--</span>
+                </div>
+                <div class="risk-mini-card">
+                  <span class="kpi-label">單筆風險預算 / 單口風險</span>
+                  <strong class="mono risk-med-num" id="risk-out-budget">--</strong>
+                  <span class="panel-hint mono" id="risk-out-per-lot">--</span>
+                </div>
+              </div>
+
+              <div class="order-plan-grid" id="risk-order-plan"></div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Part 2: 1-Year Real Data Strategy Backtester -->
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>真實 1 年歷史日線策略回測</h2>
+              <span class="panel-hint">直接使用真實 Yahoo Finance 日線驗證「防洗盤＋讓利潤奔跑」在過去一年的實際表現</span>
+            </div>
+            <button class="btn btn-primary btn-sm" id="run-backtest-btn">▶ 執行回測</button>
+          </div>
+
+          <div class="bt-controls">
+            <label>
+              <span>回測標的</span>
+              <select id="bt-symbol">
+                <option value="NQ=F">小那斯達克期貨 (NQ=F)</option>
+                <option value="ES=F">小 S&amp;P 500 期貨 (ES=F)</option>
+                <option value="YM=F">小道瓊期貨 (YM=F)</option>
+                <option value="^TWII">台灣加權指數 (^TWII)</option>
+                <option value="QQQ">Nasdaq 100 ETF (QQQ)</option>
+                <option value="VOO">S&amp;P 500 ETF (VOO)</option>
+                <option value="NVDA">NVIDIA (NVDA)</option>
+                <option value="AAPL">Apple (AAPL)</option>
+                <option value="MSFT">Microsoft (MSFT)</option>
+                <option value="2330.TW">台積電 (2330.TW)</option>
+                <option value="0050.TW">元大台灣50 (0050.TW)</option>
+                <option value="BTC-USD">Bitcoin (BTC-USD)</option>
+                <option value="GC=F">黃金期貨 (GC=F)</option>
+              </select>
+            </label>
+            <label>
+              <span>波段策略模式</span>
+              <select id="bt-mode">
+                <option value="pullback">順勢均線拉回 + ATR防洗盤 + 移動停利</option>
+                <option value="breakout">20日箱型突破 + ATR防洗盤 + 移動停利</option>
+                <option value="ma_cross">經典雙均線順勢波段 + ATR停損</option>
+              </select>
+            </label>
+            <label>
+              <span>快線 MA (日)</span>
+              <input type="number" id="bt-fast-ma" value="10" min="3" max="30" class="mono" />
+            </label>
+            <label>
+              <span>趨勢慢線 MA (日)</span>
+              <input type="number" id="bt-slow-ma" value="50" min="20" max="120" class="mono" />
+            </label>
+            <label>
+              <span>停損 ATR 倍數</span>
+              <input type="number" id="bt-atr-mult" value="1.5" min="0.5" max="3.5" step="0.1" class="mono" />
+            </label>
+            <label>
+              <span>單筆風險 (%)</span>
+              <input type="number" id="bt-risk-pct" value="1.5" min="0.5" max="5" step="0.25" class="mono" />
+            </label>
+          </div>
+
+          <div class="kpi-grid" style="margin:14px 0;">
+            <article class="kpi-card">
+              <div class="kpi-label">策略總報酬 vs 買進持有</div>
+              <div class="kpi-value mono" id="bt-kpi-return">--</div>
+              <div class="kpi-foot mono" id="bt-kpi-bh">買進持有：--</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">勝率 / 交易次數</div>
+              <div class="kpi-value mono" id="bt-kpi-winrate">--</div>
+              <div class="kpi-foot" id="bt-kpi-trades">共 0 筆交易</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">平均盈虧比 / 獲利因子</div>
+              <div class="kpi-value mono" id="bt-kpi-rr">--</div>
+              <div class="kpi-foot mono" id="bt-kpi-pf">獲利因子：--</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">最大回撤 (Max Drawdown)</div>
+              <div class="kpi-value mono" id="bt-kpi-mdd">--</div>
+              <div class="kpi-foot" id="bt-kpi-period">歷史區間：--</div>
+            </article>
+          </div>
+
+          <div class="bt-legend">
+            <span class="legend-name"><span class="legend-swatch" style="background:#2563eb;"></span>策略資金曲線 (起始 $10,000)</span>
+            <span class="legend-name"><span class="legend-swatch" style="background:#9ca3af;"></span>買進持有基準線</span>
+          </div>
+          <div class="canvas-container" style="height:240px;margin-bottom:16px;">
+            <canvas id="equity-canvas"></canvas>
+          </div>
+
+          <div class="panel-header" style="margin-top:6px;">
+            <div>
+              <h3 style="margin:0;font-size:15px;">逐筆回測交易明細</h3>
+              <span class="panel-hint">觀察每一筆的「R 倍數」是否做到小賠（-1R）、大賺（+2R 以上）</span>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>進場日</th>
+                  <th class="num">進場價</th>
+                  <th>出場日</th>
+                  <th class="num">出場價</th>
+                  <th>出場原因</th>
+                  <th class="num">損益 (R倍數)</th>
+                  <th class="num">單筆資金影響</th>
+                </tr>
+              </thead>
+              <tbody id="bt-trades-tbody"></tbody>
+            </table>
+          </div>
+        </article>
       </section>
     </main>
   </div>
