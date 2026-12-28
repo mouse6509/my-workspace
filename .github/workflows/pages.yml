@@ -8,6 +8,8 @@ on:
     - cron: "*/30 * * * *"
     # Generate & archive US whale + daily market brief every weekday after US close (22:15 UTC = 06:15 Taipei)
     - cron: "15 22 * * 1-5"
+    # Monday morning Taipei (Sun 22:30 UTC = Mon 06:30 Taipei) weekend news recap
+    - cron: "30 22 * * 0"
   workflow_dispatch:
 
 permissions:
@@ -37,7 +39,7 @@ jobs:
 
       - name: Generate US whale & weekday daily report + sector radar
         run: |
-          if [ "${{ github.event_name }}" != "schedule" ] || [ "${{ github.event.schedule }}" = "15 22 * * 1-5" ] || [ ! -f investment-app/data/daily-reports.json ]; then
+          if [ "${{ github.event_name }}" != "schedule" ] || [ "${{ github.event.schedule }}" = "15 22 * * 1-5" ] || [ "${{ github.event.schedule }}" = "30 22 * * 0" ] || [ ! -f investment-app/data/daily-reports.json ]; then
             python3 investment-app/scripts/generate_daily_report.py
           else
             cp investment-app/data/daily-reports.json investment-app/public/daily-reports.json

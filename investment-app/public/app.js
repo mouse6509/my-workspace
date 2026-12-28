@@ -199,7 +199,7 @@ function createDefaultState() {
 }
 
 let state = loadState();
-let currentView = "portfolio";
+let currentView = "whales";
 let selectedSymbol = "2330.TW";
 let selectedWatchlistSymbol = state.watchlist[0]?.symbol || "NVDA";
 let watchlistFilter = "ALL";
@@ -1274,6 +1274,30 @@ async function renderWhalesView() {
   document.getElementById("report-meta-info").textContent =
     `交易日：${report.date} · 彙整時間：${genTime} · 每個工作天美股收盤後自動更新`;
 
+  // Weekend news panel (Monday recap of Sat/Sun news)
+  const wkPanel = document.getElementById("report-weekend-news-panel");
+  const wkList = document.getElementById("report-weekend-news-list");
+  const wkNews = report.weekendNews || [];
+  if (wkPanel && wkList) {
+    if (wkNews.length) {
+      wkPanel.style.display = "block";
+      wkList.innerHTML = wkNews
+        .map(
+          (n) => `
+          <li>
+            <span class="badge" style="margin-right:6px;">${n.dayLabel || n.publishedDate || "週末"}</span>
+            <strong>${n.title}</strong>
+            <span style="color:var(--text-muted);font-size:12px;">（${n.source || "財經新聞"}）</span>
+            ${n.url ? `<a class="source-link" href="${n.url}" target="_blank" rel="noopener noreferrer" style="margin-left:6px;">原文 ↗</a>` : ""}
+          </li>`
+        )
+        .join("");
+    } else {
+      wkPanel.style.display = "none";
+      wkList.innerHTML = "";
+    }
+  }
+
   // 1. Summary bullets
   summaryEl.innerHTML = (report.summary || [])
     .map((line) => `<li>${line}</li>`)
@@ -2340,5 +2364,5 @@ function bindEvents() {
 applySettingsToDOM();
 initSuggestions();
 bindEvents();
-renderPortfolio();
+switchView("whales");
 syncAllQuotes();

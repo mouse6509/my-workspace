@@ -11,15 +11,19 @@ and writes investment-app/public/daily-reports.json for the web UI.
 """
 
 import csv
+import email.utils
 import io
 import json
 import math
+import os
 import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+TW_TZ = timezone(timedelta(hours=8))
 
 import yfinance as yf
 
@@ -489,7 +493,103 @@ def build_summary_bullets(benchmarks, flows, insiders, cot_items):
     return bullets
 
 
+def fetch_weekend_news(now_tw: datetime):
+    """Fetch important Saturday & Sunday financial news (Taipei time) for Monday recaps."""
+    force = os.environ.get("FORCE_WEEKEND_NEWS") == "1"
+    if now_tw.weekday() != 0 and not force:
+        return []
+
+    # Find the most recent Saturday & Sunday in Taipei time
+    days_since_sun = (now_tw.weekday() + 1) % 7
+    if days_since_sun == 0:
+        days_since_sun = 7
+    sun_dt = now_tw - timedelta(days=days_since_sun)
+    sat_dt = sun_dt - timedelta(days=1)
+    target_dates = {
+        sat_dt.strftime("%Y-%m-%d"): f"週六 {sat_dt.strftime('%m/%d')}",
+        sun_dt.strftime("%Y-%m-%d"): f"週日 {sun_dt.strftime('%m/%d')}",
+    }
+
+    rss_urls = [
+        (
+            "Google News 美股財經",
+            "https://news.google.com/rss/search?q="
+            + urllib.parse.quote("美股 OR 聯準會 OR 台積電 OR 輝達 OR 比特幣 OR 黃金 OR 原油 when:4d")
+            + "&hl=zh-TW&gl=TW&ceid=TW:zh-Hant",
+        ),
+        (
+            "Google News 財經頭條",
+            "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=zh-TW&gl=TW&ceid=TW:zh-Hant",
+        ),
+        (
+            "CNBC Markets",
+            "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114",
+        ),
+    ]
+
+    collected = []
+    seen_titles = set()
+
+    for feed_name, url in rss_urls:
+        try:
+            xml_text = fetch_url_text(url, STD_HEADERS, timeout=15)
+            root = ET.fromstring(xml_text)
+            for item in root.findall(".//item"):
+                raw_title = (item.findtext("title") or "").strip()
+                link = (item.findtext("link") or "").strip()
+                pub_raw = (item.findtext("pubDate") or "").strip()
+                src_el = item.find("source")
+                source = (src_el.text.strip() if (src_el is not None and src_el.text) else feed_name)
+
+                if not raw_title or not pub_raw:
+                    continue
+                try:
+                    pub_dt = email.utils.parsedate_to_datetime(pub_raw)
+                    if pub_dt.tzinfo is None:
+                        pub_dt = pub_dt.replace(tzinfo=timezone.utc)
+                    pub_tw = pub_dt.astimezone(TW_TZ)
+                except Exception:
+                    continue
+
+                pub_date_str = pub_tw.strftime("%Y-%m-%d")
+                if pub_date_str not in target_dates:
+                    continue
+
+                # Clean Google News "Title - Source" suffix
+                title = raw_title
+                if " - " in raw_title:
+                    parts = raw_title.rsplit(" - ", 1)
+                    if len(parts[0]) >= 10:
+                        title = parts[0].strip()
+                        if source == feed_name:
+                            source = parts[1].strip()
+
+                norm_key = title[:24].lower()
+                if norm_key in seen_titles:
+                    continue
+                seen_titles.add(norm_key)
+
+                collected.append({
+                    "title": title,
+                    "source": source,
+                    "url": link,
+                    "publishedDate": pub_date_str,
+                    "dayLabel": target_dates[pub_date_str],
+                    "ts": int(pub_tw.timestamp()),
+                })
+        except Exception as exc:
+            print(f"[WARN] Weekend RSS ({feed_name}): {exc}")
+
+    collected.sort(key=lambda x: x["ts"], reverse=True)
+    # Remove internal ts key and keep top 6
+    return [
+        {k: v for k, v in item.items() if k != "ts"}
+        for item in collected[:6]
+    ]
+
+
 def main():
+    now_tw = datetime.now(TW_TZ)
     print("Fetching US market benchmarks & volume flow...")
     trade_date, benchmarks, flows = fetch_market_and_flow()
     report_date = trade_date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -500,18 +600,10 @@ def main():
     print("Fetching CFTC COT institutional positioning...")
     cot_items = fetch_cftc_cot()
 
-    summary = build_summary_bullets(benchmarks, flows, insiders, cot_items)
+    print("Checking Monday weekend news recap...")
+    weekend_news = fetch_weekend_news(now_tw)
 
-    report = {
-        "date": report_date,
-        "generatedAt": datetime.now(timezone.utc).isoformat(),
-        "summary": summary,
-        "benchmarks": benchmarks,
-        "volumeFlow": flows,
-        "secInsiders": insiders,
-        "secFunds13F": funds,
-        "cftcCot": cot_items,
-    }
+    summary = build_summary_bullets(benchmarks, flows, insiders, cot_items)
 
     # Load existing archived weekday reports and upsert today's report (keep up to 30 trading days)
     archive = {"reports": []}
@@ -520,6 +612,23 @@ def main():
             archive = json.loads(DATA_FILE.read_text(encoding="utf-8"))
         except Exception:
             archive = {"reports": []}
+
+    # Preserve existing weekendNews for the same report_date if already collected earlier on Monday
+    prev_same = next((r for r in archive.get("reports", []) if r.get("date") == report_date), None)
+    if not weekend_news and prev_same and prev_same.get("weekendNews"):
+        weekend_news = prev_same["weekendNews"]
+
+    report = {
+        "date": report_date,
+        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "summary": summary,
+        "weekendNews": weekend_news,
+        "benchmarks": benchmarks,
+        "volumeFlow": flows,
+        "secInsiders": insiders,
+        "secFunds13F": funds,
+        "cftcCot": cot_items,
+    }
 
     existing = [r for r in archive.get("reports", []) if r.get("date") != report_date]
     existing.insert(0, report)
@@ -538,7 +647,8 @@ def main():
     print(
         f"[OK] Daily report for {report_date}: "
         f"{len(benchmarks)} benchmarks, {len(flows)} flows, "
-        f"{len(insiders)} SEC insiders, {len(funds)} 13F funds, {len(cot_items)} CFTC COT items."
+        f"{len(insiders)} SEC insiders, {len(funds)} 13F funds, "
+        f"{len(cot_items)} CFTC COT items, {len(weekend_news)} weekend news."
     )
 
 

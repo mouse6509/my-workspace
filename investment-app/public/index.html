@@ -26,11 +26,11 @@
       </div>
 
       <nav class="nav-tabs" aria-label="主要功能切換">
-        <button class="nav-tab active" data-view="portfolio" id="tab-portfolio">投資總覽 &amp; 記帳</button>
+        <button class="nav-tab active" data-view="whales" id="tab-whales">美股大戶 &amp; 日報</button>
+        <button class="nav-tab" data-view="radar" id="tab-radar">懶人板塊雷達</button>
         <button class="nav-tab" data-view="market" id="tab-market">看盤 &amp; 技術分析</button>
         <button class="nav-tab" data-view="watchlist" id="tab-watchlist">觀察名單 &amp; 筆記</button>
-        <button class="nav-tab" data-view="whales" id="tab-whales">美股大戶 &amp; 日報</button>
-        <button class="nav-tab" data-view="radar" id="tab-radar">懶人板塊雷達</button>
+        <button class="nav-tab" data-view="portfolio" id="tab-portfolio">投資總覽 &amp; 記帳</button>
         <button class="nav-tab" data-view="strategy" id="tab-strategy">策略回測 &amp; 風控</button>
       </nav>
 
@@ -61,7 +61,7 @@
 
     <main class="main-content">
       <!-- VIEW 1: PORTFOLIO & LEDGER -->
-      <section class="view active" id="view-portfolio">
+      <section class="view" id="view-portfolio">
         <div class="kpi-grid">
           <article class="kpi-card">
             <div class="kpi-label">總資產市值 (<span class="curr-label">TWD</span>)</div>
@@ -393,7 +393,7 @@
         </div>
       </section>
       <!-- VIEW 4: US SMART MONEY & WEEKDAY DAILY REPORT -->
-      <section class="view" id="view-whales">
+      <section class="view active" id="view-whales">
         <article class="panel report-header-panel">
           <div class="panel-header" style="margin-bottom:0;">
             <div>
@@ -417,6 +417,18 @@
           </div>
           <ul class="report-summary-list" id="report-summary-list"></ul>
           <div class="benchmark-grid" id="report-benchmarks"></div>
+        </article>
+
+        <!-- Weekend News Review (shown when weekend news is present, updated every Monday) -->
+        <article class="panel" id="report-weekend-news-panel" style="display:none;">
+          <div class="panel-header">
+            <div>
+              <h2>📰 週末重要財經新聞回顧（週六／週日）</h2>
+              <span class="panel-hint">每週一自動彙整週末市場重大消息，點擊連結可查看原文</span>
+            </div>
+            <span class="badge">週一補充回顧</span>
+          </div>
+          <ul class="report-summary-list" id="report-weekend-news-list" style="margin-bottom:0;"></ul>
         </article>
 
         <!-- Volume & Institutional Flow Scan -->

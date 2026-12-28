@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """
-Send a concise InvestFlow morning Market Brief via LINE Official Account
-(LINE Messaging API). Detailed US whale / SEC / CFTC data stays on the web app.
+Send a concise InvestFlow weekday morning Market Brief via LINE Official Account
+(LINE Messaging API).
+- Runs on Taipei weekdays (Mon-Fri 07:00 UTC+8) only; skips weekends automatically.
+- On Mondays, appends important Saturday & Sunday financial news headlines.
+- Detailed US whale / SEC / CFTC data stays on the web app.
 
 Environment variables:
   LINE_CHANNEL_ACCESS_TOKEN  (required) Long-lived Channel Access Token from LINE Developers
   LINE_USER_ID               (optional) Target LINE User ID (U...) or Group ID (C...).
                              If omitted, uses Messaging API Broadcast to all followers.
   LINE_DRY_RUN               (optional) Set to "1" to print the formatted message without sending.
+  LINE_FORCE_SEND            (optional) Set to "1" to bypass the weekend skip guard.
 """
 
 import json
@@ -15,8 +19,10 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+TW_TZ = timezone(timedelta(hours=8))
 BASE_DIR = Path(__file__).resolve().parent.parent
 REPORT_PATHS = [
     BASE_DIR / "public" / "daily-reports.json",
@@ -40,9 +46,11 @@ def fmt_pct(val):
     return f"{sign}{val:.2f}%"
 
 
-def build_message(report: dict, market: dict | None) -> str:
+def build_message(report: dict, market: dict | None, now_tw: datetime) -> str:
     date_str = report.get("date", "")
-    lines = [f"📊 InvestFlow 每日早報 ({date_str})", ""]
+    is_monday = now_tw.weekday() == 0
+    header_suffix = " (週一含週末新聞)" if is_monday else ""
+    lines = [f"📊 InvestFlow 工作日早報 ({date_str}){header_suffix}", ""]
 
     # 1. Concise market summary (first 2 bullets: overall mood + top movers)
     summary = [
@@ -88,10 +96,24 @@ def build_message(report: dict, market: dict | None) -> str:
     if alt_str:
         lines.append("商品：" + alt_str)
 
-    lines.append("")
-    lines.append(f"🔗 完整美股大戶動向與日報：\n{SITE_URL}")
+    # 3. On Mondays, append Saturday & Sunday important financial news
+    weekend_news = report.get("weekendNews") or []
+    if is_monday and weekend_news:
+        lines.append("")
+        lines.append("【📰 週末重要財經新聞 (六/日)】")
+        for item in weekend_news[:4]:
+            day_tag = item.get("dayLabel") or "週末"
+            src = item.get("source") or ""
+            src_part = f" ({src})" if src else ""
+            lines.append(f"• [{day_tag}] {item['title']}{src_part}")
 
-    return "\n".join(lines).strip()
+    lines.append("")
+    lines.append(f"🔗 完整美股大戶動向、板塊雷達與新聞原文：\n{SITE_URL}")
+
+    msg = "\n".join(lines).strip()
+    if len(msg) > 4900:
+        msg = msg[:4890] + "\n...(完整內容請點擊網站)"
+    return msg
 
 
 def send_line_message(token: str, user_id: str, text: str):
@@ -129,6 +151,16 @@ def send_line_message(token: str, user_id: str, text: str):
 
 
 def main():
+    now_tw = datetime.now(TW_TZ)
+    dry_run = os.environ.get("LINE_DRY_RUN") == "1"
+    force_send = os.environ.get("LINE_FORCE_SEND") == "1"
+    event_name = os.environ.get("GITHUB_EVENT_NAME", "")
+
+    # Skip Saturday (5) & Sunday (6) Taipei time on scheduled runs
+    if now_tw.weekday() >= 5 and event_name == "schedule" and not force_send and not dry_run:
+        print(f"[SKIP] Today is weekend in Taipei ({now_tw.strftime('%Y-%m-%d %A')}); weekday-only brief skipped.")
+        return
+
     archive = load_json_first(REPORT_PATHS)
     if not archive or not archive.get("reports"):
         print("[WARN] No daily report found to send.")
@@ -136,9 +168,9 @@ def main():
 
     report = archive["reports"][0]
     market = load_json_first([MARKET_PATH])
-    message = build_message(report, market)
+    message = build_message(report, market, now_tw)
 
-    if os.environ.get("LINE_DRY_RUN") == "1":
+    if dry_run:
         print("--- LINE MESSAGE PREVIEW ---")
         print(message)
         print(f"--- LENGTH: {len(message)} chars ---")
