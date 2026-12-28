@@ -1,9 +1,9 @@
 {
-  "updatedAt": "2026-12-26T13:19:22.031393+00:00",
+  "updatedAt": "2026-12-28T05:01:41.374876+00:00",
   "reports": [
     {
       "date": "2026-12-24",
-      "generatedAt": "2026-12-26T13:19:22.031393+00:00",
+      "generatedAt": "2026-12-28T05:01:41.374876+00:00",
       "summary": [
         "美股大盤格局偏多（Risk-On）：SPY 收 740.23 (+0.79%)、QQQ 收 680.84 (+0.53%)，VIX 恐慌指數報 14.82 (-5.48%)。",
         "盤面領漲權值／板塊：MSFT(+1.40%)、GOOGL(+1.21%)、XLF(+1.04%)。",
@@ -11,6 +11,50 @@
         "避險與利率連動：長天期美債 TLT -0.28%；黃金 GLD +0.34%。",
         "SEC EDGAR 近期追蹤到 16 筆科技權值股內部人／大股東申報（其中公開市場買進 0 筆、賣出 10 筆），皆可點擊來源檢視原始文件。",
         "CFTC 最新期貨大戶籌碼：ES 資產管理機構淨部位 +899,685 口、NQ 資產管理機構淨部位 +74,413 口。"
+      ],
+      "weekendNews": [
+        {
+          "title": "大摩估機器人市場將達25兆美元！點名減速器、稀土與電池商機",
+          "source": "Yahoo股市",
+          "url": "https://news.google.com/rss/articles/CBMijANBVV95cUxNc19XcmRCenJRYVBxU0pFYzdZRjRNNXA4Zk1EbXN6LTAwcTJEZUtTMy1jckktYTlwdVh0YjIwc1l3Mmp5dDY0blV1aDc1bVJRamY1QnR0Z1lYZFhkbTc3dHFqYnRJODZWX2lMTE5OWG05RDJTY2tSVl9rdDJuYkRCbk1XZ3Mxd1lfYklKcWgwaTJhSzBEQUFfUE50eHgyUjdncFN3SjdaVWJZdDBlOGJvN1dORUVQeFN3dEpsNmNlQW1OTGdjWVA3YWFjd3JrM0JEX3lzLWtGdEtncUx0N0E5Mk4waDVYVHNabmV1YmkxdTl0X1phcF9ja25LZld5UzdMa0xLaFIybHZ6elhEN2t5cTNjOE82eTBCZjBEMS1EaXJmVnUzV2tDZnFWdjJoMEtGd1ZVUllqMWhld3hxYmFqMVk5RVV6UHFidnFXWUNZNThNREFFb3kybnljUk1ldGpCLVZIQXR5VDhxWFZFem5FUVdLWGVZb1U1NTZPVWNrRFAzdFJHQkljWnFjTzI?oc=5",
+          "publishedDate": "2026-12-27",
+          "dayLabel": "週日 12/27"
+        },
+        {
+          "title": "本週操盤筆記：美國聯準會公布紀要與亞洲經濟數據",
+          "source": "鉅亨網",
+          "url": "https://news.google.com/rss/articles/CBMiT0FVX3lxTE5IczdPWndUMF9FRFVoajRCbkdvMXcycC12aTA5NDV5S1FvOGVrb2NFeE54Y2FmeTdnNGxfZk9UWGd6MHZsTktKeFNpZzV5SFU?oc=5",
+          "publishedDate": "2026-12-27",
+          "dayLabel": "週日 12/27"
+        },
+        {
+          "title": "Iran's nuclear activities are 'stronger than before,' atomic energy chief says",
+          "source": "CNBC Markets",
+          "url": "https://www.cnbc.com/2026/12/27/irans-nuclear-activities-stronger-than-before-atomic-energy-chief.html",
+          "publishedDate": "2026-12-27",
+          "dayLabel": "週日 12/27"
+        },
+        {
+          "title": "年初3萬點、年底還在3萬8！股海老牛盤點台股2026「年度三溫暖」 網：都是血與淚",
+          "source": "Yahoo股市",
+          "url": "https://news.google.com/rss/articles/CBMi_gJBVV95cUxNRzN0MVpHT3UwUWJfVHdqYkR4dm0zWjQ1Zm9GV0JaWVZaZDRDSzZFc255Y3lMQ0JMRXNmcHZ0VlVOSVIycXU2UXdBTmxEQnlybko2MTZNTzc5N1pBMERKN09UWUNnVWcwU0NyUXhmc1lIb2lHSjliRUttSS1QU0FJcTRRbUlvSGdvTG9OWmJyY21YRGdWbzNRSU5FTzBDemRNSTAxN2V5THpUYVdscEJRWlhHRFpGbHB1LVFCc3I3dVRsVE5ES2RINUplWmZreF9DcVZ5cHJobVJmemhTRkZUU29PMFgyWk55ZjVjU0tmb01QMlRWRW8tMG9ROE0tdmZZUVJCOEZpTWp5WEU5MmhkRVNub2JrRTlScW51Wk5wbVl3bFNxMDVGOHVoaGUtQ1UzYnZrcVIxT1kycnZ0SWxFdXVFdmx5VTZGcUxLbkhyR2gxMWFibWVITGh5d3RfelJhZFdIRGRqX3pPSzgzYXVkbUZPdkZiR2tCM0hMWG5R?oc=5",
+          "publishedDate": "2026-12-27",
+          "dayLabel": "週日 12/27"
+        },
+        {
+          "title": "台積電下一個大商機！韓媒曝CoPoS供應鏈動起來了",
+          "source": "自由財經",
+          "url": "https://news.google.com/rss/articles/CBMiX0FVX3lxTE1QbkhOZVVBUmxmaXJDNmdhaVEwdHZGaDZVazdRSGxWQUR4bzd0ekxwMjhEdko5SzAxQVd5OHNpTEhuSU02bHlZb3lJa0NkTExWSXQ5MFFrRTlaa2pBLURB0gFkQVVfeXFMTk5uTTZWdDlOVkdYNG9Zbi1fZW1nWU1TQVJfdUMwZ0xRMHJLbmFMRTg0SEl3c3VKYVdCYzdzbWVjSk9RM2VkQW14clNMUmctV1VCSVhvZmNKVG1CaDFnYVg4a2NTYQ?oc=5",
+          "publishedDate": "2026-12-27",
+          "dayLabel": "週日 12/27"
+        },
+        {
+          "title": "AI榮景下的美股兩極化：指數狂飆、投資人卻可能被「燒到見骨」",
+          "source": "CMoney投資網誌",
+          "url": "https://news.google.com/rss/articles/CBMijgFBVV95cUxPU09PNDlzNF92THF4RzczVUstX1RjOG52NWpQWGZRdzU5dnA1VmIzZEhkWjdhTTFmMzczTDBEVHB1R1NxSURUcnNPV3B0VUo3V1NhYnVIdmdiM01JR0tRQ09vX2Z6c3ZKcVIwM1I3RlNKVzBOTVNudGpvTm0yeGd2eVJqbXlkYjMxeVhjTUN3?oc=5",
+          "publishedDate": "2026-12-27",
+          "dayLabel": "週日 12/27"
+        }
       ],
       "benchmarks": [
         {
