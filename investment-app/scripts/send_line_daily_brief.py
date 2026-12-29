@@ -96,13 +96,16 @@ def build_message(report: dict, market: dict | None, now_tw: datetime) -> str:
     if alt_str:
         lines.append("商品：" + alt_str)
 
-    # 3. On Mondays, append Saturday & Sunday important financial news
-    weekend_news = report.get("weekendNews") or []
-    if is_monday and weekend_news:
+    # 3. Important financial news (Mon: Sat/Sun weekend recap; Tue-Fri: latest daily important news)
+    news_items = report.get("importantNews") or report.get("weekendNews") or []
+    if news_items:
         lines.append("")
-        lines.append("【📰 週末重要財經新聞 (六/日)】")
-        for item in weekend_news[:4]:
-            day_tag = item.get("dayLabel") or "週末"
+        if is_monday or report.get("newsMode") == "weekend":
+            lines.append("【📰 週末重要財經新聞 (六/日)】")
+        else:
+            lines.append("【📰 重要財經新聞】")
+        for item in news_items[:4]:
+            day_tag = item.get("dayLabel") or "新聞"
             src = item.get("source") or ""
             src_part = f" ({src})" if src else ""
             lines.append(f"• [{day_tag}] {item['title']}{src_part}")

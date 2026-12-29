@@ -493,28 +493,41 @@ def build_summary_bullets(benchmarks, flows, insiders, cot_items):
     return bullets
 
 
-def fetch_weekend_news(now_tw: datetime):
-    """Fetch important Saturday & Sunday financial news (Taipei time) for Monday recaps."""
-    force = os.environ.get("FORCE_WEEKEND_NEWS") == "1"
-    if now_tw.weekday() != 0 and not force:
-        return []
+def fetch_important_news(now_tw: datetime):
+    """
+    Fetch important financial news (Taipei time):
+    - On Mondays (weekday == 0): collects Saturday & Sunday weekend news recap.
+    - On Tue-Fri (and weekends if run manually): collects latest 24-36h important daily news.
+    """
+    is_monday = now_tw.weekday() == 0 or os.environ.get("FORCE_WEEKEND_NEWS") == "1"
 
-    # Find the most recent Saturday & Sunday in Taipei time
-    days_since_sun = (now_tw.weekday() + 1) % 7
-    if days_since_sun == 0:
-        days_since_sun = 7
-    sun_dt = now_tw - timedelta(days=days_since_sun)
-    sat_dt = sun_dt - timedelta(days=1)
-    target_dates = {
-        sat_dt.strftime("%Y-%m-%d"): f"週六 {sat_dt.strftime('%m/%d')}",
-        sun_dt.strftime("%Y-%m-%d"): f"週日 {sun_dt.strftime('%m/%d')}",
-    }
+    if is_monday:
+        days_since_sun = (now_tw.weekday() + 1) % 7
+        if days_since_sun == 0:
+            days_since_sun = 7
+        sun_dt = now_tw - timedelta(days=days_since_sun)
+        sat_dt = sun_dt - timedelta(days=1)
+        target_dates = {
+            sat_dt.strftime("%Y-%m-%d"): f"週六 {sat_dt.strftime('%m/%d')}",
+            sun_dt.strftime("%Y-%m-%d"): f"週日 {sun_dt.strftime('%m/%d')}",
+        }
+        window_str = "4d"
+        news_mode = "weekend"
+    else:
+        today_dt = now_tw
+        yest_dt = now_tw - timedelta(days=1)
+        target_dates = {
+            today_dt.strftime("%Y-%m-%d"): f"今日 {today_dt.strftime('%m/%d')}",
+            yest_dt.strftime("%Y-%m-%d"): f"昨日 {yest_dt.strftime('%m/%d')}",
+        }
+        window_str = "2d"
+        news_mode = "weekday"
 
     rss_urls = [
         (
             "Google News 美股財經",
             "https://news.google.com/rss/search?q="
-            + urllib.parse.quote("美股 OR 聯準會 OR 台積電 OR 輝達 OR 比特幣 OR 黃金 OR 原油 when:4d")
+            + urllib.parse.quote(f"美股 OR 聯準會 OR 台積電 OR 輝達 OR 比特幣 OR 黃金 OR 原油 when:{window_str}")
             + "&hl=zh-TW&gl=TW&ceid=TW:zh-Hant",
         ),
         (
@@ -555,7 +568,6 @@ def fetch_weekend_news(now_tw: datetime):
                 if pub_date_str not in target_dates:
                     continue
 
-                # Clean Google News "Title - Source" suffix
                 title = raw_title
                 if " - " in raw_title:
                     parts = raw_title.rsplit(" - ", 1)
@@ -578,14 +590,11 @@ def fetch_weekend_news(now_tw: datetime):
                     "ts": int(pub_tw.timestamp()),
                 })
         except Exception as exc:
-            print(f"[WARN] Weekend RSS ({feed_name}): {exc}")
+            print(f"[WARN] News RSS ({feed_name}): {exc}")
 
     collected.sort(key=lambda x: x["ts"], reverse=True)
-    # Remove internal ts key and keep top 6
-    return [
-        {k: v for k, v in item.items() if k != "ts"}
-        for item in collected[:6]
-    ]
+    items = [{k: v for k, v in item.items() if k != "ts"} for item in collected[:6]]
+    return news_mode, items
 
 
 def main():
@@ -600,8 +609,8 @@ def main():
     print("Fetching CFTC COT institutional positioning...")
     cot_items = fetch_cftc_cot()
 
-    print("Checking Monday weekend news recap...")
-    weekend_news = fetch_weekend_news(now_tw)
+    print("Fetching important financial news (weekday daily / Monday weekend recap)...")
+    news_mode, important_news = fetch_important_news(now_tw)
 
     summary = build_summary_bullets(benchmarks, flows, insiders, cot_items)
 
@@ -613,16 +622,18 @@ def main():
         except Exception:
             archive = {"reports": []}
 
-    # Preserve existing weekendNews for the same report_date if already collected earlier on Monday
     prev_same = next((r for r in archive.get("reports", []) if r.get("date") == report_date), None)
-    if not weekend_news and prev_same and prev_same.get("weekendNews"):
-        weekend_news = prev_same["weekendNews"]
+    if not important_news and prev_same:
+        important_news = prev_same.get("importantNews") or prev_same.get("weekendNews") or []
+        news_mode = prev_same.get("newsMode") or news_mode
 
     report = {
         "date": report_date,
         "generatedAt": datetime.now(timezone.utc).isoformat(),
         "summary": summary,
-        "weekendNews": weekend_news,
+        "newsMode": news_mode,
+        "importantNews": important_news,
+        "weekendNews": important_news if news_mode == "weekend" else [],
         "benchmarks": benchmarks,
         "volumeFlow": flows,
         "secInsiders": insiders,
@@ -648,7 +659,7 @@ def main():
         f"[OK] Daily report for {report_date}: "
         f"{len(benchmarks)} benchmarks, {len(flows)} flows, "
         f"{len(insiders)} SEC insiders, {len(funds)} 13F funds, "
-        f"{len(cot_items)} CFTC COT items, {len(weekend_news)} weekend news."
+        f"{len(cot_items)} CFTC COT items, {len(important_news)} {news_mode} news."
     )
 
 

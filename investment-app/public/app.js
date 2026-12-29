@@ -1274,18 +1274,27 @@ async function renderWhalesView() {
   document.getElementById("report-meta-info").textContent =
     `交易日：${report.date} · 彙整時間：${genTime} · 每個工作天美股收盤後自動更新`;
 
-  // Weekend news panel (Monday recap of Sat/Sun news)
+  // Important financial news panel (weekday daily news + Monday Sat/Sun weekend recap)
   const wkPanel = document.getElementById("report-weekend-news-panel");
   const wkList = document.getElementById("report-weekend-news-list");
-  const wkNews = report.weekendNews || [];
+  const newsTitle = document.getElementById("report-news-title");
+  const newsBadge = document.getElementById("report-news-badge");
+  const newsItems = report.importantNews || report.weekendNews || [];
   if (wkPanel && wkList) {
-    if (wkNews.length) {
+    if (newsItems.length) {
       wkPanel.style.display = "block";
-      wkList.innerHTML = wkNews
+      const isWeekend = report.newsMode === "weekend" || (!report.importantNews && (report.weekendNews || []).length > 0);
+      if (newsTitle) {
+        newsTitle.textContent = isWeekend ? "📰 週末重要財經新聞回顧（週六／週日）" : "📰 當日重要財經新聞彙整";
+      }
+      if (newsBadge) {
+        newsBadge.textContent = isWeekend ? "週一週末回顧" : "工作日重要新聞";
+      }
+      wkList.innerHTML = newsItems
         .map(
           (n) => `
           <li>
-            <span class="badge" style="margin-right:6px;">${n.dayLabel || n.publishedDate || "週末"}</span>
+            <span class="badge" style="margin-right:6px;">${n.dayLabel || n.publishedDate || "新聞"}</span>
             <strong>${n.title}</strong>
             <span style="color:var(--text-muted);font-size:12px;">（${n.source || "財經新聞"}）</span>
             ${n.url ? `<a class="source-link" href="${n.url}" target="_blank" rel="noopener noreferrer" style="margin-left:6px;">原文 ↗</a>` : ""}
@@ -1996,6 +2005,499 @@ async function renderRadarView() {
     .join("");
 }
 
+/* ---------- MA Touch Monitor + Adam Theory + Pivot Squeeze ---------- */
+let maMonitorData = null;
+const monitorDirections = {}; // { symbol: "LONG" | "SHORT" }
+
+async function loadMaMonitorData() {
+  if (maMonitorData) return maMonitorData;
+  try {
+    const res = await fetch(`./ma-monitor.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return null;
+    maMonitorData = await res.json();
+    return maMonitorData;
+  } catch {
+    return null;
+  }
+}
+
+async function refreshLiveBtcOkx() {
+  const btn = document.getElementById("monitor-refresh-btc-btn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "抓取 OKX 5分K 中...";
+  }
+  try {
+    const res = await fetch("https://www.okx.com/api/v5/market/candles?instId=BTC-USDT&bar=5m&limit=140");
+    if (res.ok) {
+      const json = await res.json();
+      if (json.data && json.data.length > 30) {
+        const bars = [...json.data].reverse().map((r) => ({
+          t: Math.floor(Number(r[0]) / 1000),
+          o: Number(r[1]),
+          h: Number(r[2]),
+          l: Number(r[3]),
+          c: Number(r[4]),
+        }));
+        const data = await loadMaMonitorData();
+        if (data && data.assets) {
+          const btc = data.assets.find((a) => a.symbol === "BTC-USD");
+          if (btc) {
+            btc.bars = bars;
+            btc.price = bars[bars.length - 1].c;
+            btc.timeframe = "5m (OKX即時)";
+          }
+        }
+        renderMonitorView();
+      }
+    }
+  } catch {
+    // keep cached Yahoo Finance BTC bars
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "⚡ 即時刷新 BTC 5分K (OKX)";
+    }
+  }
+}
+
+function evaluateMaTouch(bars, maPeriod, side, unit, th) {
+  if (!bars || bars.length < maPeriod + 5) {
+    return {
+      state: "IDLE",
+      light: "gray",
+      label: "K棒資料不足",
+      desc: "等待更多分K資料累積後自動計算均線碰線狀態。",
+      maVal: null,
+      stopA: null,
+      distVal: 0,
+    };
+  }
+
+  const sma = calcSMA(bars, maPeriod);
+  const toOffset = (v, ma) => (unit === "pct" ? (ma * v) / 100.0 : v);
+  const dir = side === "LONG" ? 1 : -1;
+
+  let st = "IDLE"; // IDLE -> ARMED -> APPROACH -> SIGNAL | INVALID -> RETEST_SIGNAL | COOLDOWN
+  let touchExtreme = null;
+  let breachBars = 0;
+  let consecutiveDeepBreak = 0;
+  let retestUsed = false;
+  let pulledBackAfterInvalid = false;
+
+  for (let i = maPeriod; i < bars.length; i++) {
+    const b = bars[i];
+    const ma = sma[i];
+    if (!ma) continue;
+
+    const armOff = toOffset(th.arm, ma);
+    const touchOff = toOffset(th.touch, ma);
+    const sigOff = toOffset(th.signal, ma);
+    const reclaimOff = toOffset(th.reclaim, ma);
+    const invOff = toOffset(th.invalid, ma);
+    const coolOff = toOffset(th.cooldown, ma);
+
+    // Signed distance from MA in favorable direction
+    const distClose = (b.c - ma) * dir;
+    const distFav = ((side === "LONG" ? b.h : b.l) - ma) * dir;
+    const distAdv = ((side === "LONG" ? b.l : b.h) - ma) * dir;
+
+    if (st === "COOLDOWN") {
+      if (distFav >= coolOff) {
+        st = "ARMED";
+        touchExtreme = null;
+        breachBars = 0;
+        consecutiveDeepBreak = 0;
+        retestUsed = false;
+      }
+      continue;
+    }
+
+    if (st === "IDLE") {
+      if (distFav >= armOff) {
+        st = "ARMED";
+        touchExtreme = null;
+      }
+      continue;
+    }
+
+    if (st === "ARMED") {
+      if (distAdv <= touchOff) {
+        st = "APPROACH";
+        touchExtreme = side === "LONG" ? b.l : b.h;
+        breachBars = distAdv < 0 ? 1 : 0;
+        consecutiveDeepBreak = distClose <= -invOff * 0.5 ? 1 : 0;
+      }
+      continue;
+    }
+
+    if (st === "APPROACH") {
+      if (side === "LONG") touchExtreme = Math.min(touchExtreme ?? b.l, b.l);
+      else touchExtreme = Math.max(touchExtreme ?? b.h, b.h);
+
+      if (distClose <= -invOff * 0.5) consecutiveDeepBreak++;
+      else consecutiveDeepBreak = 0;
+
+      if (distAdv <= -invOff || consecutiveDeepBreak >= 2) {
+        st = "INVALID";
+        pulledBackAfterInvalid = false;
+        continue;
+      }
+
+      if (distAdv < 0) breachBars++;
+      // Signal condition 1: touch & bounce >= signalOff
+      // Signal condition 2: brief breach (<= 3 bars / 15min) & reclaim >= reclaimOff
+      if (distClose >= sigOff || (breachBars > 0 && breachBars <= 3 && distClose >= reclaimOff)) {
+        st = "SIGNAL";
+        continue;
+      }
+      continue;
+    }
+
+    if (st === "SIGNAL" || st === "RETEST_SIGNAL") {
+      // Stop hit -> cooldown
+      if (touchExtreme != null && ((side === "LONG" && b.l < touchExtreme) || (side === "SHORT" && b.h > touchExtreme))) {
+        st = "COOLDOWN";
+      } else if (distFav >= coolOff && distClose < 0) {
+        st = "COOLDOWN";
+      }
+      continue;
+    }
+
+    if (st === "INVALID") {
+      if (distFav >= coolOff) {
+        st = "ARMED";
+        retestUsed = false;
+        touchExtreme = null;
+        continue;
+      }
+      if (!retestUsed) {
+        if (!pulledBackAfterInvalid && distClose >= reclaimOff) {
+          pulledBackAfterInvalid = true;
+        } else if (pulledBackAfterInvalid && distAdv <= 0 && distClose > 0) {
+          // Exception pattern: false-breakout retest touched/pierced MA and closed back on favorable side
+          st = "RETEST_SIGNAL";
+          touchExtreme = side === "LONG" ? b.l : b.h;
+          retestUsed = true;
+        }
+      }
+    }
+  }
+
+  const last = bars[bars.length - 1];
+  const lastMa = sma[sma.length - 1];
+  const rawDist = (last.c - lastMa) * dir;
+  const distDisplay = unit === "pct" ? `${((rawDist / lastMa) * 100).toFixed(2)}%` : `${rawDist.toFixed(1)} 點`;
+  const sideLabel = side === "LONG" ? "做多" : "做空";
+
+  const map = {
+    IDLE: {
+      light: "gray",
+      label: `未武裝 (${sideLabel})`,
+      desc: `目前距離 ${maPeriod}MA 為 ${distDisplay}，尚未拉開至武裝門檻（${th.arm}${unit === "pct" ? "%" : "點"}），耐心等待趨勢成形。`,
+    },
+    ARMED: {
+      light: "gray",
+      label: `已武裝・等回測 (${sideLabel})`,
+      desc: `價格已站穩有利方向並完成武裝，目前距 ${maPeriod}MA ${distDisplay}，等待回落至碰線區（${th.touch}${unit === "pct" ? "%" : "點"}內）。`,
+    },
+    APPROACH: {
+      light: "yellow",
+      label: `碰線預警・準備中 (${sideLabel})`,
+      desc: `已進入 ${maPeriod}MA 碰線區！只準備、不進場；若守住均線反彈確認，A 版參考停損為 ${touchExtreme?.toFixed(2)}。`,
+    },
+    SIGNAL: {
+      light: "green",
+      label: `🟢 ${sideLabel}訊號成立`,
+      desc: `碰線反彈／快速拉回確認！A 版防守停損守碰線 K 棒極值 ${touchExtreme?.toFixed(2)}（停損過遠則放棄該輪）。`,
+    },
+    RETEST_SIGNAL: {
+      light: "green",
+      label: `⚡ 失效後假跌破回測 (${sideLabel})`,
+      desc: `符合例外型態：失效後站回均線並回測踩線收站穩，A 版參考停損守 ${touchExtreme?.toFixed(2)}。`,
+    },
+    INVALID: {
+      light: "red",
+      label: `型態失效・觀望 (${sideLabel})`,
+      desc: `價格已跌破／突破失效門檻，本輪結束；除非出現「站回均線＋回測不破」的例外型態，否則不動作。`,
+    },
+    COOLDOWN: {
+      light: "red",
+      label: `冷卻中 (${sideLabel})`,
+      desc: `前輪結束進入冷卻，需重新往有利方向離開均線 ${th.cooldown}${unit === "pct" ? "%" : "點"} 才會重新武裝。`,
+    },
+  };
+
+  return {
+    state: st,
+    ...map[st],
+    maVal: lastMa,
+    stopA: touchExtreme,
+    distDisplay,
+    sma,
+  };
+}
+
+function calcAdamProjection(bars, side) {
+  if (!bars || bars.length < 30) return null;
+  const last = bars[bars.length - 1];
+  const calcTier = (lookback, label) => {
+    const slice = bars.slice(-lookback);
+    // Find the swing extreme and the strongest breakout/turn bar in the recent window
+    let low = Infinity;
+    let high = -Infinity;
+    for (const b of slice) {
+      if (b.l < low) low = b.l;
+      if (b.h > high) high = b.h;
+    }
+    const recent = slice.slice(-Math.min(12, slice.length));
+    let flipBar = recent[recent.length - 1];
+    let bestBody = -1;
+    for (const b of recent) {
+      const body = side === "LONG" ? b.c - b.o : b.o - b.c;
+      if (body > bestBody) {
+        bestBody = body;
+        flipBar = b;
+      }
+    }
+    // Adam formula: Long = flipClose - swingLow + flipOpen; Short = flipClose - swingHigh + flipOpen
+    const target = side === "LONG"
+      ? flipBar.c - low + flipBar.o
+      : flipBar.c - high + flipBar.o;
+    const base = flipBar.c;
+    const totalDist = side === "LONG" ? target - base : base - target;
+    const moved = side === "LONG" ? last.c - base : base - last.c;
+    const progress = totalDist > 0 ? Math.max(0, Math.min(100, (moved / totalDist) * 100)) : 0;
+    return { label, target: Number(target.toFixed(2)), progress: Math.round(progress) };
+  };
+
+  return [
+    calcTier(24, "近階目標"),
+    calcTier(60, "遠階目標"),
+    calcTier(Math.min(140, bars.length), "大波目標"),
+  ];
+}
+
+function drawMonitorMiniChart(canvas, bars, sma, pivot, stopA) {
+  if (!canvas || !bars || bars.length < 10) return;
+  const sliceLen = Math.min(70, bars.length);
+  const viewBars = bars.slice(-sliceLen);
+  const viewSma = sma ? sma.slice(-sliceLen) : [];
+
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.parentElement.clientWidth || 320;
+  const h = canvas.parentElement.clientHeight || 130;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+
+  let minP = Infinity;
+  let maxP = -Infinity;
+  viewBars.forEach((b, i) => {
+    minP = Math.min(minP, b.l);
+    maxP = Math.max(maxP, b.h);
+    if (viewSma[i]) {
+      minP = Math.min(minP, viewSma[i]);
+      maxP = Math.max(maxP, viewSma[i]);
+    }
+  });
+  if (stopA != null && Math.abs(stopA - viewBars[viewBars.length - 1].c) / viewBars[viewBars.length - 1].c < 0.05) {
+    minP = Math.min(minP, stopA);
+    maxP = Math.max(maxP, stopA);
+  }
+  const span = maxP - minP || 1;
+  minP -= span * 0.08;
+  maxP += span * 0.08;
+
+  const pad = { top: 10, right: 54, bottom: 10, left: 8 };
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+  const xFor = (i) => pad.left + (i / Math.max(1, viewBars.length - 1)) * plotW;
+  const yFor = (p) => pad.top + ((maxP - p) / (maxP - minP)) * plotH;
+
+  // Pivot R1 / S1 dashed references if within visible range
+  if (pivot) {
+    [
+      { val: pivot.r1, lbl: "R1", col: "rgba(217,56,58,0.45)" },
+      { val: pivot.s1, lbl: "S1", col: "rgba(21,128,61,0.45)" },
+    ].forEach((lv) => {
+      if (lv.val >= minP && lv.val <= maxP) {
+        const y = yFor(lv.val);
+        ctx.strokeStyle = lv.col;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(w - pad.right, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = lv.col;
+        ctx.font = "10px 'JetBrains Mono', monospace";
+        ctx.fillText(lv.lbl, w - pad.right + 4, y + 3);
+      }
+    });
+  }
+
+  // Stop A line
+  if (stopA != null && stopA >= minP && stopA <= maxP) {
+    const y = yFor(stopA);
+    ctx.strokeStyle = "#dc2626";
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(w - pad.right, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // MA line
+  ctx.strokeStyle = "#f59e0b";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  let started = false;
+  viewSma.forEach((v, i) => {
+    if (v == null) return;
+    const x = xFor(i);
+    const y = yFor(v);
+    if (!started) { ctx.moveTo(x, y); started = true; }
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // Price close line
+  ctx.strokeStyle = "#2563eb";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  viewBars.forEach((b, i) => {
+    const x = xFor(i);
+    const y = yFor(b.c);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // Last price label
+  const lastC = viewBars[viewBars.length - 1].c;
+  ctx.fillStyle = "#2563eb";
+  ctx.font = "10px 'JetBrains Mono', monospace";
+  ctx.fillText(lastC >= 1000 ? lastC.toFixed(0) : lastC.toFixed(2), w - pad.right + 4, yFor(lastC) + 3);
+}
+
+async function renderMonitorView() {
+  const data = await loadMaMonitorData();
+  const grid = document.getElementById("ma-monitor-grid");
+  const maPeriod = parseInt(document.getElementById("monitor-ma-period")?.value || "60", 10);
+
+  if (!data || !data.assets || !data.assets.length) {
+    grid.innerHTML = `<article class="panel"><p style="margin:0;color:var(--text-muted);">MA 碰線監控資料尚未載入，請稍後重新整理。</p></article>`;
+    return;
+  }
+
+  const upd = data.updatedAt ? new Date(data.updatedAt).toLocaleString("zh-TW", { hour12: false }) : "";
+  document.getElementById("monitor-meta-info").textContent =
+    `最後取樣：${upd} · 每 30 分鐘自動更新 5分K 與日線 Pivot（BTC 可按右側按鈕即時抓 OKX 5分K）`;
+
+  grid.innerHTML = data.assets
+    .map((asset, idx) => {
+      const side = monitorDirections[asset.symbol] || "LONG";
+      const evalRes = evaluateMaTouch(asset.bars, maPeriod, side, asset.unit, asset.thresholds);
+      const adam = calcAdamProjection(asset.bars, side) || [];
+      const pv = asset.pivot;
+
+      return `
+        <article class="panel monitor-card">
+          <div class="monitor-card-head">
+            <div>
+              <strong style="font-size:15px;">${asset.name}</strong>
+              <div class="mono" style="font-size:11px;color:var(--text-muted);">${asset.symbol} · ${asset.timeframe} K棒</div>
+            </div>
+            <div class="segmented-control">
+              <button class="seg-btn ${side === "LONG" ? "active" : ""}" data-mon-dir="LONG" data-mon-sym="${asset.symbol}">做多</button>
+              <button class="seg-btn ${side === "SHORT" ? "active" : ""}" data-mon-dir="SHORT" data-mon-sym="${asset.symbol}">做空</button>
+            </div>
+          </div>
+
+          <div class="monitor-price-row mono">
+            <span class="monitor-price">${formatPrice(asset.price, asset.currency)}</span>
+            <span style="font-size:12px;color:var(--text-muted);">${maPeriod}MA: ${evalRes.maVal ? evalRes.maVal.toFixed(2) : "--"} (距 ${evalRes.distDisplay || "--"})</span>
+          </div>
+
+          <div class="monitor-state-box">
+            <div class="monitor-state-top">
+              ${lightBadgeHtml(evalRes.light, evalRes.label)}
+              ${evalRes.stopA ? `<span class="mono" style="font-size:11.5px;color:#dc2626;">A版停損：${evalRes.stopA.toFixed(2)}</span>` : ""}
+            </div>
+            <p class="monitor-state-desc">${evalRes.desc}</p>
+          </div>
+
+          <div class="monitor-canvas-wrap">
+            <canvas id="mon-canvas-${idx}"></canvas>
+          </div>
+
+          <div class="monitor-subbox">
+            <div class="monitor-subbox-title">
+              <span>📐 翻亞當滿足目標 (${side === "LONG" ? "多方" : "空方"})</span>
+              <span style="color:var(--text-muted);font-weight:500;">滿足價 &amp; 達成進度</span>
+            </div>
+            ${adam
+              .map(
+                (t) => `
+                <div class="adam-row">
+                  <div class="adam-row-top mono">
+                    <span>${t.label}：<strong>${t.target.toLocaleString("en-US")}</strong></span>
+                    <span>${t.progress}%</span>
+                  </div>
+                  <div class="legend-bar-bg">
+                    <div class="legend-bar-fill" style="width:${t.progress}%;background:${t.progress >= 80 ? "#16a34a" : "#2563eb"};"></div>
+                  </div>
+                </div>`
+              )
+              .join("")}
+          </div>
+
+          ${
+            pv
+              ? `
+            <div class="monitor-subbox">
+              <div class="monitor-subbox-title">
+                <span>🎯 日線 Pivot 通道</span>
+                ${
+                  pv.squeezed
+                    ? `<span class="light-badge light-green">🔥 通道收縮成立（易出行情）</span>`
+                    : `<span class="badge">寬度 ${pv.width}（昨 ${pv.prev1Width}）</span>`
+                }
+              </div>
+              <div class="pivot-levels mono">
+                <div class="pivot-cell"><span>S2</span><strong>${pv.s2}</strong></div>
+                <div class="pivot-cell"><span>S1</span><strong class="down">${pv.s1}</strong></div>
+                <div class="pivot-cell"><span>P</span><strong>${pv.p}</strong></div>
+                <div class="pivot-cell"><span>R1</span><strong class="up">${pv.r1}</strong></div>
+                <div class="pivot-cell"><span>R2</span><strong>${pv.r2}</strong></div>
+              </div>
+            </div>`
+              : ""
+          }
+        </article>`;
+    })
+    .join("");
+
+  // Bind Long/Short toggles & draw mini charts
+  grid.querySelectorAll("[data-mon-dir]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      monitorDirections[btn.dataset.monSym] = btn.dataset.monDir;
+      renderMonitorView();
+    });
+  });
+
+  data.assets.forEach((asset, idx) => {
+    const side = monitorDirections[asset.symbol] || "LONG";
+    const evalRes = evaluateMaTouch(asset.bars, maPeriod, side, asset.unit, asset.thresholds);
+    const canvas = document.getElementById(`mon-canvas-${idx}`);
+    drawMonitorMiniChart(canvas, asset.bars, evalRes.sma, asset.pivot, evalRes.stopA);
+  });
+}
+
 /* ---------- Navigation & Events ---------- */
 function switchView(viewName) {
   currentView = viewName;
@@ -2010,6 +2512,7 @@ function switchView(viewName) {
   if (viewName === "watchlist") renderWatchlist();
   if (viewName === "whales") renderWhalesView();
   if (viewName === "radar") renderRadarView();
+  if (viewName === "monitor") renderMonitorView();
   if (viewName === "strategy") renderStrategyView();
 }
 
@@ -2354,9 +2857,16 @@ function bindEvents() {
     });
   });
 
+  const monPeriod = document.getElementById("monitor-ma-period");
+  if (monPeriod) monPeriod.addEventListener("change", renderMonitorView);
+
+  const monRefreshBtc = document.getElementById("monitor-refresh-btc-btn");
+  if (monRefreshBtc) monRefreshBtc.addEventListener("click", refreshLiveBtcOkx);
+
   window.addEventListener("resize", () => {
     if (currentView === "market") drawCharts();
     if (currentView === "strategy") drawEquityCurve();
+    if (currentView === "monitor") renderMonitorView();
   });
 }
 

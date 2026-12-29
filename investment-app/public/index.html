@@ -28,6 +28,7 @@
       <nav class="nav-tabs" aria-label="主要功能切換">
         <button class="nav-tab active" data-view="whales" id="tab-whales">美股大戶 &amp; 日報</button>
         <button class="nav-tab" data-view="radar" id="tab-radar">懶人板塊雷達</button>
+        <button class="nav-tab" data-view="monitor" id="tab-monitor">MA 碰線監控</button>
         <button class="nav-tab" data-view="market" id="tab-market">看盤 &amp; 技術分析</button>
         <button class="nav-tab" data-view="watchlist" id="tab-watchlist">觀察名單 &amp; 筆記</button>
         <button class="nav-tab" data-view="portfolio" id="tab-portfolio">投資總覽 &amp; 記帳</button>
@@ -419,14 +420,14 @@
           <div class="benchmark-grid" id="report-benchmarks"></div>
         </article>
 
-        <!-- Weekend News Review (shown when weekend news is present, updated every Monday) -->
+        <!-- Important Financial News (Weekday daily news + Monday Sat/Sun weekend recap) -->
         <article class="panel" id="report-weekend-news-panel" style="display:none;">
           <div class="panel-header">
             <div>
-              <h2>📰 週末重要財經新聞回顧（週六／週日）</h2>
-              <span class="panel-hint">每週一自動彙整週末市場重大消息，點擊連結可查看原文</span>
+              <h2 id="report-news-title">📰 重要財經新聞彙整</h2>
+              <span class="panel-hint" id="report-news-hint">每個工作天自動彙整市場重大新聞，每週一補上週六、週日回顧</span>
             </div>
-            <span class="badge">週一補充回顧</span>
+            <span class="badge" id="report-news-badge">每日財經新聞</span>
           </div>
           <ul class="report-summary-list" id="report-weekend-news-list" style="margin-bottom:0;"></ul>
         </article>
@@ -764,6 +765,37 @@
 
         <!-- Ranked Sector Cards with Top Leaders -->
         <div class="radar-sectors-list" id="radar-sectors-list"></div>
+      </section>
+      <!-- VIEW 7: MA TOUCH MONITOR + ADAM THEORY + PIVOT SQUEEZE -->
+      <section class="view" id="view-monitor">
+        <article class="panel">
+          <div class="panel-header" style="margin-bottom:10px;">
+            <div>
+              <h2>MA 碰線監控 · 翻亞當 · Pivot 通道收縮</h2>
+              <span class="panel-hint" id="monitor-meta-info">參考 ma-touch-monitor 策略架構：武裝 → 碰線預警 → 訊號與 A 版極值停損 → 翻亞當三階目標</span>
+            </div>
+            <div class="panel-actions">
+              <label class="fx-inline">
+                <span>監控均線</span>
+                <select id="monitor-ma-period" class="mono" style="width:auto;">
+                  <option value="60" selected>60 MA</option>
+                  <option value="20">20 MA</option>
+                </select>
+              </label>
+              <button class="btn btn-secondary btn-sm" id="monitor-refresh-btc-btn">⚡ 即時刷新 BTC 5分K (OKX)</button>
+            </div>
+          </div>
+
+          <div class="monitor-rules-strip">
+            <span><strong>1. 武裝</strong>：站上/跌破均線達門檻</span>
+            <span><strong>2. 碰線預警</strong>：回測均線安全區（只準備）</span>
+            <span><strong>3. 訊號 + A版停損</strong>：反彈確認，守碰線 K 棒極值</span>
+            <span><strong>4. 翻亞當</strong>：近階 / 遠階 / 大波滿足進度</span>
+            <span><strong>5. Pivot 收縮</strong>：今日 S1→R1 窄於前兩日（易出大行情）</span>
+          </div>
+        </article>
+
+        <div class="monitor-grid" id="ma-monitor-grid"></div>
       </section>
     </main>
   </div>

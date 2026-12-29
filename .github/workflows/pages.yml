@@ -34,8 +34,10 @@ jobs:
       - name: Install Python dependencies
         run: python3 -m pip install --quiet yfinance
 
-      - name: Fetch latest market quotes & history
-        run: python3 investment-app/scripts/update_market_data.py
+      - name: Fetch latest market quotes & MA Touch Monitor 5m/Pivot data
+        run: |
+          python3 investment-app/scripts/update_market_data.py
+          python3 investment-app/scripts/generate_ma_monitor.py
 
       - name: Generate US whale & weekday daily report + sector radar
         run: |
@@ -52,10 +54,10 @@ jobs:
 
       - name: Archive weekday daily report & sector radar to repository
         run: |
-          if [ -n "$(git status --porcelain investment-app/data/)" ]; then
+          if [ -n "$(git status --porcelain investment-app/data/daily-reports.json investment-app/data/sector-radar.json)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add investment-app/data/
+            git add investment-app/data/daily-reports.json investment-app/data/sector-radar.json
             git commit -m "chore: archive weekday daily report & sector radar [skip ci]"
             git push origin HEAD:main || true
           fi
