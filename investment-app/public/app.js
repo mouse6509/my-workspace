@@ -784,7 +784,7 @@ async function syncAllQuotes() {
     setLiveStatus(false);
   } finally {
     btn.disabled = false;
-    btn.textContent = "↻ 同步報價";
+    btn.textContent = "↻ 同步";
   }
 }
 
@@ -2499,21 +2499,73 @@ async function renderMonitorView() {
 }
 
 /* ---------- Navigation & Events ---------- */
-function switchView(viewName) {
-  currentView = viewName;
-  document.querySelectorAll(".nav-tab").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.view === viewName);
+let currentMainTab = "brief";
+const activeSubTabs = {
+  trading: "monitor",
+  tools: "watchlist",
+};
+
+function switchView(target, forcedSubTab = null) {
+  let mainTab = target;
+  let subTab = forcedSubTab;
+
+  if (target === "whales" || target === "radar" || target === "brief") {
+    mainTab = "brief";
+    subTab = null;
+  } else if (target === "monitor" || target === "market" || target === "risk") {
+    mainTab = "trading";
+    subTab = target;
+  } else if (target === "watchlist" || target === "portfolio" || target === "backtest" || target === "strategy") {
+    mainTab = "tools";
+    subTab = target === "strategy" ? "backtest" : target;
+  }
+
+  if (mainTab === "trading") {
+    subTab = subTab || activeSubTabs.trading;
+    activeSubTabs.trading = subTab;
+  } else if (mainTab === "tools") {
+    subTab = subTab || activeSubTabs.tools;
+    activeSubTabs.tools = subTab;
+  }
+
+  currentMainTab = mainTab;
+  currentView = subTab || mainTab;
+
+  document.querySelectorAll("[data-main-tab]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.mainTab === mainTab);
   });
   document.querySelectorAll(".view").forEach((sec) => {
-    sec.classList.toggle("active", sec.id === `view-${viewName}`);
+    sec.classList.toggle("active", sec.id === `view-${mainTab}`);
   });
-  if (viewName === "portfolio") renderPortfolio();
-  if (viewName === "market") renderMarketView();
-  if (viewName === "watchlist") renderWatchlist();
-  if (viewName === "whales") renderWhalesView();
-  if (viewName === "radar") renderRadarView();
-  if (viewName === "monitor") renderMonitorView();
-  if (viewName === "strategy") renderStrategyView();
+
+  if (mainTab === "trading" || mainTab === "tools") {
+    document.querySelectorAll(`.sub-tab[data-sub-group="${mainTab}"]`).forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.subTab === subTab);
+    });
+    const viewEl = document.getElementById(`view-${mainTab}`);
+    if (viewEl) {
+      viewEl.querySelectorAll(".sub-view").forEach((sv) => {
+        sv.classList.toggle("active", sv.id === `sub-${subTab}`);
+      });
+    }
+  }
+
+  if (mainTab === "brief") {
+    renderWhalesView();
+    renderRadarView();
+  } else if (subTab === "monitor") {
+    renderMonitorView();
+  } else if (subTab === "market") {
+    renderMarketView();
+  } else if (subTab === "risk") {
+    updateRiskCalculator(false);
+  } else if (subTab === "watchlist") {
+    renderWatchlist();
+  } else if (subTab === "portfolio") {
+    renderPortfolio();
+  } else if (subTab === "backtest") {
+    runBacktest();
+  }
 }
 
 function initSuggestions() {
@@ -2535,15 +2587,40 @@ function applySettingsToDOM() {
 }
 
 function bindEvents() {
-  document.querySelectorAll(".nav-tab").forEach((btn) => {
-    btn.addEventListener("click", () => switchView(btn.dataset.view));
+  document.querySelectorAll("[data-main-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      switchView(btn.dataset.mainTab);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
   });
+
+  document.querySelectorAll("[data-sub-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      switchView(btn.dataset.subGroup, btn.dataset.subTab);
+    });
+  });
+
+  const settingsToggle = document.getElementById("settings-toggle-btn");
+  const settingsPopover = document.getElementById("settings-popover");
+  if (settingsToggle && settingsPopover) {
+    settingsToggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      settingsPopover.hidden = !settingsPopover.hidden;
+    });
+    document.addEventListener("click", (e) => {
+      if (!settingsPopover.hidden && !settingsPopover.contains(e.target) && e.target !== settingsToggle) {
+        settingsPopover.hidden = true;
+      }
+    });
+  }
 
   document.getElementById("theme-toggle-btn").addEventListener("click", () => {
     state.settings.theme = state.settings.theme === "light" ? "dark" : "light";
     saveState();
     applySettingsToDOM();
     if (currentView === "market") drawCharts();
+    if (currentView === "backtest") drawEquityCurve();
+    if (currentView === "monitor") renderMonitorView();
   });
 
   document.getElementById("color-mode-btn").addEventListener("click", () => {
@@ -2865,7 +2942,7 @@ function bindEvents() {
 
   window.addEventListener("resize", () => {
     if (currentView === "market") drawCharts();
-    if (currentView === "strategy") drawEquityCurve();
+    if (currentView === "backtest") drawEquityCurve();
     if (currentView === "monitor") renderMonitorView();
   });
 }
@@ -2874,5 +2951,5 @@ function bindEvents() {
 applySettingsToDOM();
 initSuggestions();
 bindEvents();
-switchView("whales");
+switchView("brief");
 syncAllQuotes();
