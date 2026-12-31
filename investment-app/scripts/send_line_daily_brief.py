@@ -99,16 +99,23 @@ def build_message(report: dict, market: dict | None, now_tw: datetime) -> str:
     # 3. Important financial news (Mon: Sat/Sun weekend recap; Tue-Fri: latest daily important news)
     news_items = report.get("importantNews") or report.get("weekendNews") or []
     if news_items:
+        if any(item.get("score") is not None for item in news_items):
+            news_items = [
+                item for _, item in sorted(
+                    enumerate(news_items),
+                    key=lambda p: (-(p[1].get("score") or 0), p[0]),
+                )
+            ]
         lines.append("")
         if is_monday or report.get("newsMode") == "weekend":
             lines.append("【📰 週末重要財經新聞 (六/日)】")
         else:
             lines.append("【📰 重要財經新聞】")
         for item in news_items[:4]:
-            day_tag = item.get("dayLabel") or "新聞"
+            cat_tag = item.get("category") or item.get("dayLabel") or "市場焦點"
             src = item.get("source") or ""
             src_part = f" ({src})" if src else ""
-            lines.append(f"• [{day_tag}] {item['title']}{src_part}")
+            lines.append(f"• [{cat_tag}] {item['title']}{src_part}")
 
     lines.append("")
     lines.append(f"🔗 完整美股大戶動向、板塊雷達與新聞原文：\n{SITE_URL}")

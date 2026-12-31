@@ -16,6 +16,7 @@ import io
 import json
 import math
 import os
+import re
 import time
 import urllib.parse
 import urllib.request
@@ -493,23 +494,236 @@ def build_summary_bullets(benchmarks, flows, insiders, cot_items):
     return bullets
 
 
+NEWS_BLOCKLIST = (
+    # Generic intraday / boilerplate noise
+    "盤中快訊", "早盤速報", "盤中速報", "午盤速報", "盤前速報", "盤後速報",
+    "開盤速報", "收盤快訊", "早盤快訊", "盤中焦點", "盤中解析", "早盤解析",
+    "盤中點評", "盤中漲停", "盤中跌停",
+    # Clickbait / sponsored / advertorial
+    "廣編", "業配", "特企", "贊助", "廣告", "限時優惠", "買一送一", "超商優惠",
+    "免費領", "抽獎", "贈品", "網驚呆", "網看傻", "網戰翻", "網嗨翻", "網友暴動",
+    "網笑翻", "太神啦", "這1招", "3招教你", "專家曝1招", "sponsored", "advertorial",
+    # Lottery / entertainment / lifestyle / horoscope / celebrity / local gossip
+    "威力彩", "大樂透", "今彩539", "統一發票", "中獎號碼", "彩券", "刮刮樂",
+    "星座", "運勢", "生肖", "命理", "塔羅", "風水", "八字", "算命",
+    "娛樂", "女星", "男星", "藝人", "網紅", "網美", "離婚", "戀情", "緋聞",
+    "婚禮", "出軌", "偷吃", "八卦", "綜藝", "演唱會", "電影票房", "戲劇",
+    "美食", "旅遊", "打卡", "景點", "住宿", "餐廳", "手搖飲", "咖啡優惠",
+    "氣象", "天氣預報", "地震", "颱風", "車禍", "酒駕", "命案",
+    "horoscope", "lottery", "powerball", "mega millions", "celebrity",
+)
+
+# (concept_id, weight, ((term, word_boundary_for_ascii), ...))
+# Grouping synonyms by concept prevents keyword-stuffed headlines from double-counting.
+NEWS_KEYWORD_CONCEPTS = (
+    # Macro & central banks
+    ("fed", 4.0, (("聯準會", False), ("fed", True), ("fomc", True), ("federal reserve", False))),
+    ("rate", 3.5, (("利率", False), ("降息", False), ("升息", False), ("rate cut", False))),
+    ("inflation", 3.5, (("cpi", True), ("pce", True), ("通膨", False), ("inflation", True))),
+    ("payroll", 3.5, (("非農", False), ("payroll", True))),
+    ("treasury", 3.5, (("美債", False), ("殖利率", False), ("treasury", True))),
+    ("tariff", 3.5, (("關稅", False), ("tariff", True))),
+    ("central_bank", 3.0, (("央行", False),)),
+    # Earnings & corporate events
+    ("earnings", 3.5, (("財報", False), ("earnings", True))),
+    ("revenue", 2.5, (("營收", False), ("法說", False))),
+    ("guidance", 3.5, (("指引", False), ("guidance", True))),
+    ("ma", 3.5, (("併購", False), ("acquisition", True))),
+    # AI, semis & US mega-cap / indices
+    ("ai", 3.0, (("ai", True),)),
+    ("nvda", 3.5, (("輝達", False), ("nvda", True), ("nvidia", True))),
+    ("tsmc", 3.5, (("台積電", False), ("tsm", True), ("tsmc", True), ("2330", True))),
+    ("semi", 3.0, (("晶片", False), ("半導體", False), ("semiconductor", True), ("chip", True))),
+    ("tech_idx", 2.5, (("科技股", False), ("那斯達克", False), ("那指", False), ("nasdaq", True))),
+    ("sp500", 2.5, (("標普", False), ("s&p", True))),
+    ("dow", 2.0, (("道瓊", False), ("dow", True))),
+    # Crypto & commodities
+    ("btc", 3.0, (("比特幣", False), ("btc", True), ("bitcoin", True))),
+    ("gold", 3.0, (("黃金", False), ("gold", True))),
+    ("oil", 3.0, (("原油", False), ("oil", True), ("opec", True))),
+)
+
+TRUSTED_NEWS_SOURCES = (
+    # Tier 1 (+4.0)
+    ("鉅亨網", 4.0), ("經濟日報", 4.0), ("工商時報", 4.0), ("中央社", 4.0),
+    ("reuters", 4.0), ("路透", 4.0), ("bloomberg", 4.0), ("彭博", 4.0),
+    ("wsj", 4.0), ("wall street journal", 4.0),
+    ("financial times", 4.0), ("金融時報", 4.0), ("cnbc", 4.0),
+    # Tier 2 (+2.5)
+    ("財訊", 2.5), ("數位時代", 2.5), ("technews", 2.5), ("科技新報", 2.5),
+    ("yahoo奇摩股市", 2.5), ("yahoo奇摩財經", 2.5), ("yahoo finance", 2.5),
+    ("moneydj", 2.5),
+)
+
+NEWS_CATEGORY_RULES = (
+    ("總經央行", (
+        ("聯準會", False), ("fed", True), ("fomc", True), ("利率", False),
+        ("降息", False), ("升息", False), ("cpi", True), ("pce", True),
+        ("非農", False), ("通膨", False), ("美債", False), ("殖利率", False),
+        ("關稅", False), ("央行", False), ("federal reserve", False),
+        ("inflation", True), ("treasury", True), ("tariff", True),
+        ("rate cut", False), ("payroll", True), ("gdp", True),
+        ("美元", False), ("日圓", False),
+    )),
+    ("台股晶片", (
+        ("台積電", False), ("tsm", True), ("tsmc", True), ("2330", True),
+        ("半導體", False), ("晶片", False), ("台股", False), ("加權", False),
+        ("晶圓", False), ("法說", False), ("外資", False),
+        ("semiconductor", True), ("chip", True),
+    )),
+    ("商品BTC", (
+        ("比特幣", False), ("btc", True), ("bitcoin", True), ("加密貨幣", False),
+        ("以太幣", False), ("黃金", False), ("gold", True), ("白銀", False),
+        ("原油", False), ("oil", True), ("opec", True), ("大宗商品", False),
+    )),
+    ("美股科技", (
+        ("輝達", False), ("nvda", True), ("nvidia", True), ("ai", True),
+        ("科技股", False), ("那斯達克", False), ("那指", False), ("nasdaq", True),
+        ("標普", False), ("s&p", True), ("道瓊", False), ("美股", False),
+        ("財報", False), ("營收", False), ("指引", False), ("併購", False),
+        ("earnings", True), ("guidance", True), ("蘋果", False), ("微軟", False),
+        ("谷歌", False), ("亞馬遜", False), ("meta", True), ("特斯拉", False),
+        ("博通", False), ("amd", True), ("美光", False),
+    )),
+)
+
+HIGH_IMPORTANCE_THRESHOLD = 8.0
+
+
+def _term_matches(text_lower: str, term: str, word_boundary: bool) -> bool:
+    if not word_boundary:
+        return term in text_lower
+    return re.search(rf"(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])", text_lower) is not None
+
+
+def _clean_news_title(raw_title: str, feed_name: str, source: str):
+    title = raw_title.strip()
+    if " - " in title:
+        parts = title.rsplit(" - ", 1)
+        if len(parts[0].strip()) >= 10:
+            title = parts[0].strip()
+            if source == feed_name:
+                source = parts[1].strip()
+    # Strip trailing boilerplate section tags like "| 全球財經| 全球" or " - 商品原物料 - 新聞"
+    for sep in (" | ", "| ", "｜"):
+        if sep in title:
+            head = title.split(sep, 1)[0].strip()
+            if len(head) >= 12:
+                title = head
+    title = re.sub(r"\s*-\s*(?:商品原物料|美股|國際財經|財經|新聞)(?:\s*-\s*新聞)?$", "", title).strip()
+    return title, source
+
+
+def _is_blocked_news(title: str) -> bool:
+    if len(title) < 8:
+        return True
+    lower = title.lower()
+    return any(term in lower for term in NEWS_BLOCKLIST)
+
+
+def _classify_news_category(title: str) -> str:
+    lower = title.lower()
+    best_cat = "市場焦點"
+    best_hits = 0
+    for cat, terms in NEWS_CATEGORY_RULES:
+        hits = sum(1 for term, wb in terms if _term_matches(lower, term, wb))
+        if hits > best_hits:
+            best_hits = hits
+            best_cat = cat
+    return best_cat
+
+
+def _match_news_concepts(title: str) -> tuple[set[str], float]:
+    lower = title.lower()
+    matched = set()
+    kw_score = 0.0
+    for concept_id, weight, terms in NEWS_KEYWORD_CONCEPTS:
+        if any(_term_matches(lower, term, wb) for term, wb in terms):
+            matched.add(concept_id)
+            kw_score += weight
+    return matched, min(kw_score, 10.0)
+
+
+def _score_news_item(
+    title: str, source: str, pub_tw: datetime, now_tw: datetime, is_weekend: bool
+) -> tuple[float, set[str]]:
+    matched_concepts, kw_score = _match_news_concepts(title)
+
+    src_lower = source.lower()
+    src_bonus = 0.0
+    for trusted, bonus in TRUSTED_NEWS_SOURCES:
+        if trusted in src_lower:
+            src_bonus = max(src_bonus, bonus)
+
+    age_hours = max(0.0, (now_tw - pub_tw).total_seconds() / 3600.0)
+    recency_bonus = max(0.0, 1.5 - age_hours / 48.0) if is_weekend else max(0.0, 2.0 - age_hours / 24.0)
+
+    return round(kw_score + src_bonus + recency_bonus, 2), matched_concepts
+
+
+def _news_tokens(title: str) -> set[str]:
+    lower = title.lower()
+    tokens = set(re.findall(r"[a-z0-9]{2,}", lower))
+    for run in re.findall(r"[\u4e00-\u9fff]+", title):
+        if len(run) == 1:
+            tokens.add(run)
+        else:
+            for i in range(len(run) - 1):
+                tokens.add(run[i:i + 2])
+    return tokens
+
+
+def _is_near_duplicate(
+    title_a: str,
+    tokens_a: set[str],
+    title_b: str,
+    tokens_b: set[str],
+    concepts_a: set[str] | None = None,
+    concepts_b: set[str] | None = None,
+    same_day: bool = False,
+) -> bool:
+    norm_a = re.sub(r"[\W_]+", "", title_a.lower())
+    norm_b = re.sub(r"[\W_]+", "", title_b.lower())
+    if norm_a == norm_b:
+        return True
+    if len(tokens_a) < 3 or len(tokens_b) < 3:
+        return norm_a[:24] == norm_b[:24]
+    inter = len(tokens_a & tokens_b)
+    union = len(tokens_a | tokens_b)
+    jaccard = (inter / union) if union else 0.0
+    overlap = (inter / min(len(tokens_a), len(tokens_b))) if inter else 0.0
+    if jaccard >= 0.42 or overlap >= 0.65:
+        return True
+    if same_day and concepts_a and concepts_b:
+        shared_concepts = len(concepts_a & concepts_b)
+        if shared_concepts >= 3 or (shared_concepts >= 2 and overlap >= 0.25):
+            return True
+    return False
+
+
 def fetch_important_news(now_tw: datetime):
     """
-    Fetch important financial news (Taipei time):
+    Fetch and curate high-signal financial news (Taipei time):
     - On Mondays (weekday == 0): collects Saturday & Sunday weekend news recap.
     - On Tue-Fri (and weekends if run manually): collects latest 24-36h important daily news.
+    Scores candidates transparently by macro/market/earnings/sector keywords, trusted financial
+    source bonus, and recency; filters clickbait/noise; deduplicates near-identical stories.
     """
     is_monday = now_tw.weekday() == 0 or os.environ.get("FORCE_WEEKEND_NEWS") == "1"
 
+    sat_date = None
+    sun_date = None
     if is_monday:
         days_since_sun = (now_tw.weekday() + 1) % 7
         if days_since_sun == 0:
             days_since_sun = 7
         sun_dt = now_tw - timedelta(days=days_since_sun)
         sat_dt = sun_dt - timedelta(days=1)
+        sat_date = sat_dt.strftime("%Y-%m-%d")
+        sun_date = sun_dt.strftime("%Y-%m-%d")
         target_dates = {
-            sat_dt.strftime("%Y-%m-%d"): f"週六 {sat_dt.strftime('%m/%d')}",
-            sun_dt.strftime("%Y-%m-%d"): f"週日 {sun_dt.strftime('%m/%d')}",
+            sat_date: f"週六 {sat_dt.strftime('%m/%d')}",
+            sun_date: f"週日 {sun_dt.strftime('%m/%d')}",
         }
         window_str = "4d"
         news_mode = "weekend"
@@ -531,6 +745,12 @@ def fetch_important_news(now_tw: datetime):
             + "&hl=zh-TW&gl=TW&ceid=TW:zh-Hant",
         ),
         (
+            "Google News 總經財報",
+            "https://news.google.com/rss/search?q="
+            + urllib.parse.quote(f"降息 OR CPI OR 非農 OR 財報 OR 半導體 OR AI OR 美債 OR 關稅 when:{window_str}")
+            + "&hl=zh-TW&gl=TW&ceid=TW:zh-Hant",
+        ),
+        (
             "Google News 財經頭條",
             "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=zh-TW&gl=TW&ceid=TW:zh-Hant",
         ),
@@ -540,9 +760,7 @@ def fetch_important_news(now_tw: datetime):
         ),
     ]
 
-    collected = []
-    seen_titles = set()
-
+    candidates = []
     for feed_name, url in rss_urls:
         try:
             xml_text = fetch_url_text(url, STD_HEADERS, timeout=15)
@@ -568,32 +786,78 @@ def fetch_important_news(now_tw: datetime):
                 if pub_date_str not in target_dates:
                     continue
 
-                title = raw_title
-                if " - " in raw_title:
-                    parts = raw_title.rsplit(" - ", 1)
-                    if len(parts[0]) >= 10:
-                        title = parts[0].strip()
-                        if source == feed_name:
-                            source = parts[1].strip()
-
-                norm_key = title[:24].lower()
-                if norm_key in seen_titles:
+                title, source = _clean_news_title(raw_title, feed_name, source)
+                if _is_blocked_news(title):
                     continue
-                seen_titles.add(norm_key)
 
-                collected.append({
+                score, matched_concepts = _score_news_item(title, source, pub_tw, now_tw, is_monday)
+                category = _classify_news_category(title)
+                importance = "high" if score >= HIGH_IMPORTANCE_THRESHOLD else "normal"
+
+                candidates.append({
                     "title": title,
                     "source": source,
                     "url": link,
                     "publishedDate": pub_date_str,
                     "dayLabel": target_dates[pub_date_str],
+                    "category": category,
+                    "importance": importance,
+                    "score": score,
                     "ts": int(pub_tw.timestamp()),
+                    "_tokens": _news_tokens(title),
+                    "_concepts": matched_concepts,
                 })
         except Exception as exc:
             print(f"[WARN] News RSS ({feed_name}): {exc}")
 
-    collected.sort(key=lambda x: x["ts"], reverse=True)
-    items = [{k: v for k, v in item.items() if k != "ts"} for item in collected[:6]]
+    # Sort highest-signal first so deduplication always keeps the best-sourced version
+    candidates.sort(key=lambda x: (x["score"], x["ts"]), reverse=True)
+
+    deduped = []
+    for cand in candidates:
+        if any(
+            _is_near_duplicate(
+                cand["title"],
+                cand["_tokens"],
+                kept["title"],
+                kept["_tokens"],
+                cand["_concepts"],
+                kept["_concepts"],
+                same_day=(cand["publishedDate"] == kept["publishedDate"]),
+            )
+            for kept in deduped
+        ):
+            continue
+        deduped.append(cand)
+
+    # Select top 6; on Mondays ensure both Saturday and Sunday are represented if both exist
+    if is_monday and sat_date and sun_date:
+        sat_items = [x for x in deduped if x["publishedDate"] == sat_date]
+        sun_items = [x for x in deduped if x["publishedDate"] == sun_date]
+        if sat_items and sun_items:
+            selected = []
+            selected_ids = set()
+            for bucket in (sat_items[:2], sun_items[:2]):
+                for item in bucket:
+                    if id(item) not in selected_ids:
+                        selected.append(item)
+                        selected_ids.add(id(item))
+            for item in deduped:
+                if len(selected) >= 6:
+                    break
+                if id(item) not in selected_ids:
+                    selected.append(item)
+                    selected_ids.add(id(item))
+            selected.sort(key=lambda x: (x["score"], x["ts"]), reverse=True)
+        else:
+            selected = deduped[:6]
+    else:
+        selected = deduped[:6]
+
+    items = [
+        {k: v for k, v in item.items() if k not in ("ts", "_tokens", "_concepts")}
+        for item in selected
+    ]
     return news_mode, items
 
 

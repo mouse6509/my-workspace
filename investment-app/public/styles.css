@@ -741,12 +741,52 @@ input:focus, select:focus, textarea:focus {
   padding: 8px 12px;
   border-radius: var(--radius-sm);
   background: var(--surface-alt);
+  border: 1px solid var(--border);
   font-size: 12px;
   color: var(--text-muted);
   margin-bottom: 10px;
-  overflow-x: auto;
+}
+
+.ohlc-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 12px;
+  line-height: 1.4;
+}
+
+.ohlc-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
   white-space: nowrap;
 }
+
+.ohlc-date {
+  font-weight: 700;
+  color: var(--text);
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.ohlc-label {
+  font-size: 11px;
+  color: var(--text-subtle);
+}
+
+.ohlc-val {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ohlc-val.ma5 { color: #d97706; }
+.ohlc-val.ma20 { color: #2563eb; }
+.ohlc-val.rsi { color: #b45309; }
+body[data-theme="dark"] .ohlc-val.ma5 { color: #fbbf24; }
+body[data-theme="dark"] .ohlc-val.ma20 { color: #60a5fa; }
+body[data-theme="dark"] .ohlc-val.rsi { color: #f59e0b; }
 
 .canvas-container {
   position: relative;
@@ -766,6 +806,9 @@ input:focus, select:focus, textarea:focus {
   height: 100%;
   display: block;
   cursor: crosshair;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .insight-grid {
@@ -885,6 +928,32 @@ input:focus, select:focus, textarea:focus {
 
 .report-summary-list li {
   font-size: 13.5px;
+}
+
+.news-cat-badge {
+  margin-right: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid rgba(29, 78, 216, 0.18);
+  font-weight: 600;
+}
+
+body[data-theme="dark"] .news-cat-badge {
+  border-color: rgba(96, 165, 250, 0.25);
+}
+
+.report-summary-list li.news-item-high {
+  list-style: none;
+  margin-left: -18px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(217, 119, 6, 0.08);
+  border-left: 3px solid #d97706;
+}
+
+body[data-theme="dark"] .report-summary-list li.news-item-high {
+  background: rgba(251, 191, 36, 0.1);
+  border-left-color: #fbbf24;
 }
 
 .benchmark-grid {
@@ -1238,9 +1307,43 @@ body[data-theme="dark"] .light-red { color: #f87171; }
   line-height: 1.5;
 }
 
+.monitor-chart-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.monitor-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.mon-leg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.mon-leg-line {
+  display: inline-block;
+  width: 12px;
+  height: 0;
+  border-top: 2px solid currentColor;
+}
+
+.mon-leg-line.dashed {
+  border-top-style: dashed;
+}
+
 .monitor-canvas-wrap {
   width: 100%;
-  height: 130px;
+  height: 136px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg);
@@ -1541,8 +1644,14 @@ body[data-theme="dark"] .light-red { color: #f87171; }
   .kpi-grid { grid-template-columns: 1fr; }
   .form-row, .form-row.three-col { grid-template-columns: 1fr; }
   .allocation-body { justify-content: center; }
-  .canvas-container { height: 250px; }
-  .rsi-container { height: 95px; }
+  .canvas-container { height: 265px; }
+  .rsi-container { height: 96px; }
+  .equity-canvas-container { height: 220px !important; }
+  .ohlc-bar { padding: 7px 9px; font-size: 11px; }
+  .ohlc-grid { gap: 4px 8px; }
+  .ohlc-label { font-size: 10.5px; }
+  .bt-legend { flex-wrap: wrap; gap: 6px 12px; font-size: 11.5px; }
+  .monitor-chart-legend { font-size: 10.5px; gap: 3px 8px; }
   .watchlist-add-form { grid-template-columns: 1fr; }
   .benchmark-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .risk-kpi-row { grid-template-columns: 1fr; }
@@ -1551,4 +1660,5 @@ body[data-theme="dark"] .light-red { color: #f87171; }
   .radar-picks-grid { grid-template-columns: 1fr; }
   .collapsible-summary { padding: 13px 14px; }
   .collapsible-body { padding: 12px 14px 14px; }
+  .panel { padding: 14px 14px; }
 }

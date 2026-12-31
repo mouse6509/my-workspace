@@ -903,6 +903,46 @@ async function renderMarketView() {
   renderTechnicalInsights(candles, asset);
 }
 
+function formatAxisPrice(val) {
+  if (val == null || Number.isNaN(val)) return "--";
+  const abs = Math.abs(val);
+  if (abs >= 10000) return val.toFixed(0);
+  if (abs >= 1000) return val.toFixed(1);
+  if (abs >= 10) return val.toFixed(2);
+  return val.toFixed(3);
+}
+
+function drawAxisPill(ctx, x, centerY, width, height, bgColor, text, textColor = "#ffffff") {
+  const r = 4;
+  const top = centerY - height / 2;
+  ctx.save();
+  ctx.fillStyle = bgColor;
+  ctx.beginPath();
+  ctx.moveTo(x + r, top);
+  ctx.lineTo(x + width - r, top);
+  ctx.quadraticCurveTo(x + width, top, x + width, top + r);
+  ctx.lineTo(x + width, top + height - r);
+  ctx.quadraticCurveTo(x + width, top + height, x + width - r, top + height);
+  ctx.lineTo(x + r, top + height);
+  ctx.quadraticCurveTo(x, top + height, x, top + height - r);
+  ctx.lineTo(x, top + r);
+  ctx.quadraticCurveTo(x, top, x + r, top);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = textColor;
+  ctx.font = "600 10.5px 'JetBrains Mono', monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x + width / 2, centerY + 0.5);
+  ctx.restore();
+}
+
+function formatShortDate(ts) {
+  const iso = new Date(ts * 1000).toISOString();
+  return `${iso.slice(5, 7)}/${iso.slice(8, 10)}`;
+}
+
 function drawCharts() {
   const candles = activeCandles;
   if (!candles.length) return;
@@ -927,11 +967,13 @@ function drawCharts() {
   const borderColor = styles.getPropertyValue("--border").trim();
   const mutedColor = styles.getPropertyValue("--text-muted").trim();
   const accentColor = styles.getPropertyValue("--accent").trim();
+  const surfaceColor = styles.getPropertyValue("--surface").trim();
 
   // Setup HiDPI Price Canvas
   const dpr = window.devicePixelRatio || 1;
   const pw = priceCanvas.parentElement.clientWidth;
   const ph = priceCanvas.parentElement.clientHeight;
+  if (!pw || !ph) return;
   priceCanvas.width = pw * dpr;
   priceCanvas.height = ph * dpr;
   const ctx = priceCanvas.getContext("2d");
@@ -940,7 +982,7 @@ function drawCharts() {
 
   const pad = { top: 14, right: 64, bottom: 24, left: 10 };
   const plotW = pw - pad.left - pad.right;
-  const volH = 54;
+  const volH = ph < 280 ? 38 : 50;
   const priceH = ph - pad.top - pad.bottom - volH - 12;
 
   let minP = Infinity;
@@ -961,8 +1003,15 @@ function drawCharts() {
   const xFor = (i) => pad.left + ((i + 0.5) / candles.length) * plotW;
   const yFor = (p) => pad.top + ((maxP - p) / (maxP - minP)) * priceH;
 
+  const idx = hoverIndex >= 0 && hoverIndex < candles.length ? hoverIndex : candles.length - 1;
+  const hc = candles[idx];
+  const hx = xFor(idx);
+  const hy = yFor(hc.c);
+  const stepW = plotW / candles.length;
+  const barW = Math.max(2, stepW * 0.65);
+
   // Grid lines & Y-axis labels
-  ctx.font = "11px 'JetBrains Mono', monospace";
+  ctx.font = "10.5px 'JetBrains Mono', monospace";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   for (let g = 0; g <= 4; g++) {
@@ -976,20 +1025,25 @@ function drawCharts() {
     ctx.stroke();
 
     ctx.fillStyle = mutedColor;
-    ctx.fillText(val >= 1000 ? val.toFixed(0) : val.toFixed(2), pw - pad.right + 6, y);
+    ctx.fillText(formatAxisPrice(val), pw - pad.right + 6, y);
   }
+
+  // Subtle active candle highlight band
+  ctx.save();
+  ctx.fillStyle = accentColor;
+  ctx.globalAlpha = 0.09;
+  const bandW = Math.max(barW + 4, stepW);
+  ctx.fillRect(hx - bandW / 2, pad.top, bandW, ph - pad.top - pad.bottom);
+  ctx.restore();
 
   // Volume bars
   const volTop = pad.top + priceH + 12;
-  const stepW = plotW / candles.length;
-  const barW = Math.max(2, stepW * 0.65);
-
   candles.forEach((c, i) => {
     const x = xFor(i);
     const isUp = c.c >= c.o;
     const vh = (c.v / maxV) * volH;
     ctx.fillStyle = isUp ? upColor : downColor;
-    ctx.globalAlpha = 0.28;
+    ctx.globalAlpha = i === idx ? 0.6 : 0.26;
     ctx.fillRect(x - barW / 2, volTop + volH - vh, barW, vh);
     ctx.globalAlpha = 1;
   });
@@ -999,9 +1053,10 @@ function drawCharts() {
     candles.forEach((c, i) => {
       const x = xFor(i);
       const isUp = c.c >= c.o;
+      const isActive = i === idx;
       ctx.strokeStyle = isUp ? upColor : downColor;
       ctx.fillStyle = isUp ? upColor : downColor;
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = isActive ? 1.8 : 1.2;
 
       ctx.beginPath();
       ctx.moveTo(x, yFor(c.h));
@@ -1012,7 +1067,8 @@ function drawCharts() {
       const yC = yFor(c.c);
       const top = Math.min(yO, yC);
       const height = Math.max(1.5, Math.abs(yC - yO));
-      ctx.fillRect(x - barW / 2, top, barW, height);
+      const drawW = isActive ? Math.max(barW + 1.5, 3.5) : barW;
+      ctx.fillRect(x - drawW / 2, top, drawW, height);
     });
   } else {
     ctx.strokeStyle = accentColor;
@@ -1047,30 +1103,114 @@ function drawCharts() {
   if (showMA20) drawLine(ma20, "#2563eb");
   if (showMA60) drawLine(ma60, "#10b981");
 
-  // Crosshair & Hover Bar
-  const idx = hoverIndex >= 0 && hoverIndex < candles.length ? hoverIndex : candles.length - 1;
-  const hc = candles[idx];
-  const hx = xFor(idx);
+  // X-axis baseline & crisp date labels (start, quartiles, end)
+  const axisY = ph - pad.bottom;
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad.left, axisY);
+  ctx.lineTo(pw - pad.right, axisY);
+  ctx.stroke();
+
+  const n = candles.length;
+  const rawTicks = n <= 1
+    ? [0]
+    : [0, Math.round((n - 1) * 0.25), Math.round((n - 1) * 0.5), Math.round((n - 1) * 0.75), n - 1];
+  const uniqueTicks = [...new Set(rawTicks)];
+  ctx.font = "10.5px 'JetBrains Mono', monospace";
+  ctx.fillStyle = mutedColor;
+  ctx.textBaseline = "top";
+  let lastLabelRight = -Infinity;
+  const rightEdge = pw - pad.right;
+
+  uniqueTicks.forEach((ti, pos) => {
+    const label = formatShortDate(candles[ti].t);
+    const labelW = ctx.measureText(label).width;
+    let drawX = xFor(ti);
+    let align = "center";
+    if (pos === 0) {
+      align = "left";
+      drawX = pad.left;
+    } else if (pos === uniqueTicks.length - 1) {
+      align = "right";
+      drawX = rightEdge;
+    }
+
+    const leftBound = align === "left" ? drawX : align === "right" ? drawX - labelW : drawX - labelW / 2;
+    const rightBound = leftBound + labelW;
+    // Always draw first and last; skip middle labels if they would crowd neighbors
+    const isEnd = pos === uniqueTicks.length - 1;
+    if (!isEnd && leftBound < lastLabelRight + 8) return;
+    if (pos > 0 && !isEnd && rightBound > rightEdge - labelW - 8) return;
+
+    ctx.textAlign = align;
+    ctx.fillText(label, drawX, axisY + 6);
+    lastLabelRight = rightBound;
+  });
+
+  // Crosshair (vertical + horizontal)
+  ctx.save();
   ctx.strokeStyle = mutedColor;
   ctx.setLineDash([4, 4]);
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(hx, pad.top);
-  ctx.lineTo(hx, ph - pad.bottom);
+  ctx.lineTo(hx, axisY);
+  ctx.moveTo(pad.left, hy);
+  ctx.lineTo(pw - pad.right, hy);
   ctx.stroke();
   ctx.setLineDash([]);
+  ctx.restore();
 
+  // Active close marker dot
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(hx, hy, 3.8, 0, Math.PI * 2);
+  ctx.fillStyle = hc.c >= hc.o ? upColor : downColor;
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = surfaceColor;
+  ctx.stroke();
+  ctx.restore();
+
+  // Y-axis close price pill
+  const pillH = 18;
+  const pillW = Math.max(48, pad.right - 4);
+  const clampedPillY = Math.max(pad.top + pillH / 2, Math.min(pad.top + priceH - pillH / 2, hy));
+  drawAxisPill(ctx, pw - pad.right + 2, clampedPillY, pillW, pillH, accentColor, formatAxisPrice(hc.c));
+
+  // Structured OHLC hover bar (compact & mobile-friendly)
   const dateStr = new Date(hc.t * 1000).toISOString().slice(0, 10);
-  const ma5Str = ma5[idx] ? `MA5:${ma5[idx].toFixed(2)}` : "";
-  const ma20Str = ma20[idx] ? `MA20:${ma20[idx].toFixed(2)}` : "";
-  const rsiStr = rsi[idx] ? `RSI:${rsi[idx].toFixed(1)}` : "";
-  document.getElementById("ohlc-hover-bar").textContent =
-    `${dateStr}  開:${hc.o.toFixed(2)}  高:${hc.h.toFixed(2)}  低:${hc.l.toFixed(2)}  收:${hc.c.toFixed(2)}  ${ma5Str}  ${ma20Str}  ${rsiStr}`;
+  const prevC = idx > 0 ? candles[idx - 1].c : hc.o;
+  const chgPct = prevC ? ((hc.c - prevC) / prevC) * 100 : 0;
+  const chgCls = pnlClass(chgPct);
+  const fmtVal = (v) => (v >= 1000 ? v.toFixed(1) : v.toFixed(2));
+  const ma5Html = ma5[idx] != null
+    ? `<span class="ohlc-item"><span class="ohlc-label">MA5</span><span class="ohlc-val ma5">${fmtVal(ma5[idx])}</span></span>`
+    : "";
+  const ma20Html = ma20[idx] != null
+    ? `<span class="ohlc-item"><span class="ohlc-label">MA20</span><span class="ohlc-val ma20">${fmtVal(ma20[idx])}</span></span>`
+    : "";
+  const rsiHtml = rsi[idx] != null
+    ? `<span class="ohlc-item"><span class="ohlc-label">RSI</span><span class="ohlc-val rsi">${rsi[idx].toFixed(1)}</span></span>`
+    : "";
+
+  document.getElementById("ohlc-hover-bar").innerHTML = `
+    <div class="ohlc-grid">
+      <span class="ohlc-item ohlc-date">${dateStr}</span>
+      <span class="ohlc-item"><span class="ohlc-label">漲跌</span><span class="ohlc-val ${chgCls}">${formatPct(chgPct)}</span></span>
+      <span class="ohlc-item"><span class="ohlc-label">開</span><span class="ohlc-val">${fmtVal(hc.o)}</span></span>
+      <span class="ohlc-item"><span class="ohlc-label">高</span><span class="ohlc-val">${fmtVal(hc.h)}</span></span>
+      <span class="ohlc-item"><span class="ohlc-label">低</span><span class="ohlc-val">${fmtVal(hc.l)}</span></span>
+      <span class="ohlc-item"><span class="ohlc-label">收</span><span class="ohlc-val ${chgCls}">${fmtVal(hc.c)}</span></span>
+      ${ma5Html}${ma20Html}${rsiHtml}
+    </div>`;
 
   // Draw RSI Canvas
   if (showRSI) {
     const rw = rsiCanvas.parentElement.clientWidth;
     const rh = rsiCanvas.parentElement.clientHeight - 8;
+    if (!rw || !rh) return;
     rsiCanvas.width = rw * dpr;
     rsiCanvas.height = rh * dpr;
     const rctx = rsiCanvas.getContext("2d");
@@ -1105,6 +1245,28 @@ function drawCharts() {
       else rctx.lineTo(x, y);
     });
     rctx.stroke();
+
+    // Sync vertical crosshair & active RSI dot
+    rctx.save();
+    rctx.strokeStyle = mutedColor;
+    rctx.setLineDash([4, 4]);
+    rctx.lineWidth = 1;
+    rctx.beginPath();
+    rctx.moveTo(hx, 4);
+    rctx.lineTo(hx, rh - 4);
+    rctx.stroke();
+    rctx.setLineDash([]);
+    if (rsi[idx] != null) {
+      const ry = ryFor(rsi[idx]);
+      rctx.beginPath();
+      rctx.arc(hx, ry, 3.2, 0, Math.PI * 2);
+      rctx.fillStyle = "#f59e0b";
+      rctx.fill();
+      rctx.lineWidth = 1.2;
+      rctx.strokeStyle = surfaceColor;
+      rctx.stroke();
+    }
+    rctx.restore();
   }
 }
 
@@ -1291,15 +1453,18 @@ async function renderWhalesView() {
         newsBadge.textContent = isWeekend ? "週一週末回顧" : "工作日重要新聞";
       }
       wkList.innerHTML = newsItems
-        .map(
-          (n) => `
-          <li>
-            <span class="badge" style="margin-right:6px;">${n.dayLabel || n.publishedDate || "新聞"}</span>
-            <strong>${n.title}</strong>
+        .map((n) => {
+          const isHigh = n.importance === "high";
+          const catBadge = n.category
+            ? `<span class="badge news-cat-badge">${n.category}</span>`
+            : "";
+          return `
+          <li class="${isHigh ? "news-item-high" : ""}">
+            <span class="badge" style="margin-right:6px;">${n.dayLabel || n.publishedDate || "新聞"}</span>${catBadge}<strong>${n.title}</strong>
             <span style="color:var(--text-muted);font-size:12px;">（${n.source || "財經新聞"}）</span>
             ${n.url ? `<a class="source-link" href="${n.url}" target="_blank" rel="noopener noreferrer" style="margin-left:6px;">原文 ↗</a>` : ""}
-          </li>`
-        )
+          </li>`;
+        })
         .join("");
     } else {
       wkPanel.style.display = "none";
@@ -1556,6 +1721,7 @@ async function runBacktest() {
   const trades = [];
   const eqCurve = [];
   const bhCurve = [];
+  const dates = [];
   const bhBase = candles[startIdx].c;
 
   for (let i = startIdx; i < candles.length; i++) {
@@ -1665,6 +1831,7 @@ async function runBacktest() {
 
     eqCurve.push(mtm);
     bhCurve.push(startCap * (bar.c / bhBase));
+    dates.push(new Date(bar.t * 1000).toISOString().slice(0, 10));
   }
 
   // Close open position at end of period for reporting
@@ -1714,7 +1881,7 @@ async function runBacktest() {
   const d1 = new Date(candles[candles.length - 1].t * 1000).toISOString().slice(0, 10);
   document.getElementById("bt-kpi-period").textContent = `${d0} ~ ${d1}`;
 
-  lastEquitySeries = { eqCurve, bhCurve };
+  lastEquitySeries = { eqCurve, bhCurve, dates, hoverIdx: eqCurve.length - 1 };
   drawEquityCurve();
 
   const tbody = document.getElementById("bt-trades-tbody");
@@ -1739,13 +1906,14 @@ async function runBacktest() {
 
 function drawEquityCurve() {
   if (!lastEquitySeries) return;
-  const { eqCurve, bhCurve } = lastEquitySeries;
+  const { eqCurve, bhCurve, dates = [] } = lastEquitySeries;
   const canvas = document.getElementById("equity-canvas");
   if (!canvas || !eqCurve.length) return;
 
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.parentElement.clientWidth;
   const h = canvas.parentElement.clientHeight;
+  if (!w || !h) return;
   canvas.width = w * dpr;
   canvas.height = h * dpr;
   const ctx = canvas.getContext("2d");
@@ -1755,8 +1923,9 @@ function drawEquityCurve() {
   const styles = getComputedStyle(document.body);
   const borderColor = styles.getPropertyValue("--border").trim();
   const mutedColor = styles.getPropertyValue("--text-muted").trim();
+  const surfaceColor = styles.getPropertyValue("--surface").trim();
 
-  const pad = { top: 12, right: 64, bottom: 20, left: 10 };
+  const pad = { top: 12, right: 66, bottom: 24, left: 10 };
   const plotW = w - pad.left - pad.right;
   const plotH = h - pad.top - pad.bottom;
 
@@ -1773,7 +1942,7 @@ function drawEquityCurve() {
   const xFor = (i) => pad.left + (i / Math.max(1, eqCurve.length - 1)) * plotW;
   const yFor = (v) => pad.top + ((maxV - v) / (maxV - minV)) * plotH;
 
-  ctx.font = "11px 'JetBrains Mono', monospace";
+  ctx.font = "10.5px 'JetBrains Mono', monospace";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   for (let g = 0; g <= 3; g++) {
@@ -1814,6 +1983,88 @@ function drawEquityCurve() {
     else ctx.lineTo(x, y);
   });
   ctx.stroke();
+
+  // X-axis baseline & start / mid / end date labels
+  const axisY = h - pad.bottom;
+  if (dates.length) {
+    const n = dates.length;
+    const midIdx = Math.floor((n - 1) / 2);
+    const tickDefs = n <= 1
+      ? [{ i: 0, align: "left", x: pad.left }]
+      : [
+          { i: 0, align: "left", x: pad.left },
+          { i: midIdx, align: "center", x: xFor(midIdx) },
+          { i: n - 1, align: "right", x: w - pad.right },
+        ];
+    ctx.font = "10.5px 'JetBrains Mono', monospace";
+    ctx.fillStyle = mutedColor;
+    ctx.textBaseline = "top";
+    tickDefs.forEach((tk) => {
+      const raw = dates[tk.i] || "";
+      const label = raw.length >= 10 ? raw.slice(2).replace(/-/g, "/") : raw;
+      ctx.textAlign = tk.align;
+      ctx.fillText(label, tk.x, axisY + 6);
+    });
+  }
+
+  // Interactive hover crosshair & dots
+  const idx = Math.max(0, Math.min(eqCurve.length - 1, lastEquitySeries.hoverIdx ?? eqCurve.length - 1));
+  const hx = xFor(idx);
+  const eqVal = eqCurve[idx];
+  const bhVal = bhCurve[idx];
+  const hyEq = yFor(eqVal);
+  const hyBh = yFor(bhVal);
+
+  ctx.save();
+  ctx.strokeStyle = mutedColor;
+  ctx.setLineDash([4, 4]);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(hx, pad.top);
+  ctx.lineTo(hx, axisY);
+  ctx.moveTo(pad.left, hyEq);
+  ctx.lineTo(w - pad.right, hyEq);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Buy & Hold dot
+  ctx.beginPath();
+  ctx.arc(hx, hyBh, 3.5, 0, Math.PI * 2);
+  ctx.fillStyle = "#6b7280";
+  ctx.fill();
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = surfaceColor;
+  ctx.stroke();
+
+  // Strategy dot
+  ctx.beginPath();
+  ctx.arc(hx, hyEq, 4.2, 0, Math.PI * 2);
+  ctx.fillStyle = "#2563eb";
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = surfaceColor;
+  ctx.stroke();
+  ctx.restore();
+
+  // Y-axis Strategy Equity pill
+  const pillH = 18;
+  const pillW = Math.max(54, pad.right - 4);
+  const clampedPillY = Math.max(pad.top + pillH / 2, Math.min(axisY - pillH / 2, hyEq));
+  drawAxisPill(ctx, w - pad.right + 2, clampedPillY, pillW, pillH, "#2563eb", `$${Math.round(eqVal).toLocaleString("en-US")}`);
+
+  // Update readout bar
+  const hoverBar = document.getElementById("bt-hover-bar");
+  if (hoverBar) {
+    const dStr = dates[idx] || "--";
+    const eqRet = ((eqVal - 10000) / 10000) * 100;
+    const bhRet = ((bhVal - 10000) / 10000) * 100;
+    hoverBar.innerHTML = `
+      <div class="ohlc-grid">
+        <span class="ohlc-item ohlc-date">${dStr}</span>
+        <span class="ohlc-item"><span class="ohlc-label">策略淨值</span><span class="ohlc-val ma20">$${Math.round(eqVal).toLocaleString("en-US")}</span><span class="ohlc-val ${pnlClass(eqRet)}">(${formatPct(eqRet)})</span></span>
+        <span class="ohlc-item"><span class="ohlc-label">買進持有</span><span class="ohlc-val">$${Math.round(bhVal).toLocaleString("en-US")}</span><span class="ohlc-val ${pnlClass(bhRet)}">(${formatPct(bhRet)})</span></span>
+      </div>`;
+  }
 }
 
 async function renderStrategyView() {
@@ -2286,7 +2537,7 @@ function drawMonitorMiniChart(canvas, bars, sma, pivot, stopA) {
 
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.parentElement.clientWidth || 320;
-  const h = canvas.parentElement.clientHeight || 130;
+  const h = canvas.parentElement.clientHeight || 136;
   canvas.width = w * dpr;
   canvas.height = h * dpr;
   const ctx = canvas.getContext("2d");
@@ -2308,33 +2559,45 @@ function drawMonitorMiniChart(canvas, bars, sma, pivot, stopA) {
     maxP = Math.max(maxP, stopA);
   }
   const span = maxP - minP || 1;
-  minP -= span * 0.08;
-  maxP += span * 0.08;
+  minP -= span * 0.09;
+  maxP += span * 0.09;
 
-  const pad = { top: 10, right: 54, bottom: 10, left: 8 };
+  const pad = { top: 12, right: 62, bottom: 12, left: 8 };
   const plotW = w - pad.left - pad.right;
   const plotH = h - pad.top - pad.bottom;
   const xFor = (i) => pad.left + (i / Math.max(1, viewBars.length - 1)) * plotW;
   const yFor = (p) => pad.top + ((maxP - p) / (maxP - minP)) * plotH;
+  const clampLabelY = (y) => Math.max(pad.top + 6, Math.min(h - pad.bottom - 6, y));
+
+  const lastC = viewBars[viewBars.length - 1].c;
+  const lastPillY = Math.max(pad.top + 9, Math.min(h - pad.bottom - 9, yFor(lastC)));
 
   // Pivot R1 / S1 dashed references if within visible range
   if (pivot) {
     [
-      { val: pivot.r1, lbl: "R1", col: "rgba(217,56,58,0.45)" },
-      { val: pivot.s1, lbl: "S1", col: "rgba(21,128,61,0.45)" },
+      { val: pivot.r1, lbl: "R1", col: "rgba(217,56,58,0.6)" },
+      { val: pivot.s1, lbl: "S1", col: "rgba(21,128,61,0.6)" },
     ].forEach((lv) => {
       if (lv.val >= minP && lv.val <= maxP) {
         const y = yFor(lv.val);
         ctx.strokeStyle = lv.col;
+        ctx.lineWidth = 1;
         ctx.setLineDash([3, 3]);
         ctx.beginPath();
         ctx.moveTo(pad.left, y);
         ctx.lineTo(w - pad.right, y);
         ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = lv.col;
-        ctx.font = "10px 'JetBrains Mono', monospace";
-        ctx.fillText(lv.lbl, w - pad.right + 4, y + 3);
+
+        const lblY = clampLabelY(y);
+        // Only draw right-axis R1/S1 text if it won't collide with the current price pill
+        if (Math.abs(lblY - lastPillY) >= 14) {
+          ctx.fillStyle = lv.col;
+          ctx.font = "600 10px 'JetBrains Mono', monospace";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillText(lv.lbl, w - pad.right + 5, lblY);
+        }
       }
     });
   }
@@ -2343,7 +2606,8 @@ function drawMonitorMiniChart(canvas, bars, sma, pivot, stopA) {
   if (stopA != null && stopA >= minP && stopA <= maxP) {
     const y = yFor(stopA);
     ctx.strokeStyle = "#dc2626";
-    ctx.setLineDash([2, 2]);
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([3, 2]);
     ctx.beginPath();
     ctx.moveTo(pad.left, y);
     ctx.lineTo(w - pad.right, y);
@@ -2377,11 +2641,9 @@ function drawMonitorMiniChart(canvas, bars, sma, pivot, stopA) {
   });
   ctx.stroke();
 
-  // Last price label
-  const lastC = viewBars[viewBars.length - 1].c;
-  ctx.fillStyle = "#2563eb";
-  ctx.font = "10px 'JetBrains Mono', monospace";
-  ctx.fillText(lastC >= 1000 ? lastC.toFixed(0) : lastC.toFixed(2), w - pad.right + 4, yFor(lastC) + 3);
+  // Last price pill (clamped so it never clips on 390px screens)
+  const pillW = Math.max(48, pad.right - 4);
+  drawAxisPill(ctx, w - pad.right + 2, lastPillY, pillW, 17, "#2563eb", formatAxisPrice(lastC));
 }
 
 async function renderMonitorView() {
@@ -2431,8 +2693,16 @@ async function renderMonitorView() {
             <p class="monitor-state-desc">${evalRes.desc}</p>
           </div>
 
-          <div class="monitor-canvas-wrap">
-            <canvas id="mon-canvas-${idx}"></canvas>
+          <div class="monitor-chart-block">
+            <div class="monitor-chart-legend" aria-label="迷你走勢圖圖例">
+              <span class="mon-leg-item"><span class="mon-leg-line" style="color:#2563eb;"></span>藍線:現價</span>
+              <span class="mon-leg-item"><span class="mon-leg-line" style="color:#f59e0b;"></span>橘線:${maPeriod}MA</span>
+              <span class="mon-leg-item"><span class="mon-leg-line dashed" style="color:#dc2626;"></span>紅虛:A版停損</span>
+              <span class="mon-leg-item"><span class="mon-leg-line dashed" style="color:var(--text-muted);"></span>虛線:R1/S1</span>
+            </div>
+            <div class="monitor-canvas-wrap">
+              <canvas id="mon-canvas-${idx}"></canvas>
+            </div>
           </div>
 
           <div class="monitor-subbox">
@@ -2792,27 +3062,76 @@ function bindEvents() {
     renderMarketView();
   });
 
+  const bindChartScrub = (canvas, onClientX) => {
+    if (!canvas) return;
+    let startX = 0;
+    let startY = 0;
+    let dragMode = null; // null | "horizontal" | "vertical"
+
+    canvas.addEventListener("mousemove", (e) => {
+      onClientX(e.clientX);
+    });
+
+    canvas.addEventListener("touchstart", (e) => {
+      if (!e.touches || !e.touches[0]) return;
+      const t = e.touches[0];
+      startX = t.clientX;
+      startY = t.clientY;
+      dragMode = null;
+      onClientX(t.clientX);
+    }, { passive: true });
+
+    canvas.addEventListener("touchmove", (e) => {
+      if (!e.touches || !e.touches[0]) return;
+      const t = e.touches[0];
+      const dx = Math.abs(t.clientX - startX);
+      const dy = Math.abs(t.clientY - startY);
+      if (dragMode === null && (dx > 6 || dy > 6)) {
+        dragMode = dx >= dy * 0.85 ? "horizontal" : "vertical";
+      }
+      if (dragMode === "horizontal") {
+        e.preventDefault();
+        onClientX(t.clientX);
+      }
+    }, { passive: false });
+
+    const resetTouch = () => {
+      dragMode = null;
+    };
+    canvas.addEventListener("touchend", resetTouch, { passive: true });
+    canvas.addEventListener("touchcancel", resetTouch, { passive: true });
+  };
+
   const updateHoverFromClientX = (clientX) => {
     if (!activeCandles.length) return;
     const canvas = document.getElementById("price-canvas");
     const rect = canvas.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const plotW = rect.width - 74;
-    const rel = Math.max(0, Math.min(1, (x - 10) / plotW));
-    hoverIndex = Math.min(activeCandles.length - 1, Math.floor(rel * activeCandles.length));
-    drawCharts();
+    const plotW = Math.max(1, rect.width - 74); // pad.left(10) + pad.right(64)
+    const rel = Math.max(0, Math.min(1, (clientX - rect.left - 10) / plotW));
+    const nextIdx = Math.min(activeCandles.length - 1, Math.floor(rel * activeCandles.length));
+    if (nextIdx !== hoverIndex) {
+      hoverIndex = nextIdx;
+      drawCharts();
+    }
   };
 
-  document.getElementById("price-canvas").addEventListener("mousemove", (e) => {
-    updateHoverFromClientX(e.clientX);
-  });
+  bindChartScrub(document.getElementById("price-canvas"), updateHoverFromClientX);
+  bindChartScrub(document.getElementById("rsi-canvas"), updateHoverFromClientX);
 
-  document.getElementById("price-canvas").addEventListener("touchmove", (e) => {
-    if (e.touches && e.touches[0]) {
-      e.preventDefault();
-      updateHoverFromClientX(e.touches[0].clientX);
+  const updateEquityHoverFromClientX = (clientX) => {
+    if (!lastEquitySeries || !lastEquitySeries.eqCurve?.length) return;
+    const canvas = document.getElementById("equity-canvas");
+    const rect = canvas.getBoundingClientRect();
+    const plotW = Math.max(1, rect.width - 76); // pad.left(10) + pad.right(66)
+    const rel = Math.max(0, Math.min(1, (clientX - rect.left - 10) / plotW));
+    const nextIdx = Math.round(rel * (lastEquitySeries.eqCurve.length - 1));
+    if (nextIdx !== lastEquitySeries.hoverIdx) {
+      lastEquitySeries.hoverIdx = nextIdx;
+      drawEquityCurve();
     }
-  }, { passive: false });
+  };
+
+  bindChartScrub(document.getElementById("equity-canvas"), updateEquityHoverFromClientX);
 
   document.getElementById("jump-to-note-btn").addEventListener("click", () => {
     ensureInWatchlist(selectedSymbol);
