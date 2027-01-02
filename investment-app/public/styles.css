@@ -1105,7 +1105,7 @@ body[data-theme="dark"] .report-summary-list li.news-item-high {
 
 .bt-controls {
   display: grid;
-  grid-template-columns: 1.3fr 1.6fr 0.7fr 0.7fr 0.7fr 0.7fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -1715,6 +1715,12 @@ body[data-theme="dark"] .event-impact-high {
   border-color: transparent;
 }
 
+.search-results {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
 .search-result-item {
   display: flex;
   align-items: center;
@@ -1742,19 +1748,19 @@ body[data-theme="dark"] .event-impact-high {
   z-index: 120;
   background: var(--text);
   color: var(--surface);
-  padding: 9px 16px;
-  border-radius: 999px;
+  padding: 10px 16px;
+  border-radius: 14px;
   font-size: 13px;
   font-weight: 600;
+  line-height: 1.45;
   box-shadow: var(--shadow-md);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease, transform 0.2s ease;
-  max-width: calc(100vw - 32px);
+  max-width: min(480px, calc(100vw - 28px));
   text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .toast-banner.show {
@@ -1783,17 +1789,17 @@ body[data-theme="dark"] .event-impact-high {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 999px;
   border: 1px solid var(--border-strong);
   background: var(--surface-alt);
   color: var(--text-muted);
   font-family: inherit;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   line-height: 1;
-  padding: 0;
+  padding: 4px 7px;
   margin-left: 4px;
   cursor: pointer;
   vertical-align: middle;
@@ -1816,6 +1822,34 @@ body[data-theme="dark"] .event-impact-high {
 body[data-simple-mode="1"] .advanced-only,
 body[data-simple-mode="1"] .simple-mode-hidden {
   display: none !important;
+}
+
+/* Large Text Accessibility Mode */
+body[data-large-text="1"] {
+  font-size: 16px;
+}
+
+body[data-large-text="1"] .panel-hint,
+body[data-large-text="1"] .kpi-label,
+body[data-large-text="1"] .kpi-foot,
+body[data-large-text="1"] .data-table,
+body[data-large-text="1"] .report-summary-list li,
+body[data-large-text="1"] .pick-reason,
+body[data-large-text="1"] .monitor-state-desc {
+  font-size: 15px;
+}
+
+/* Understated Risk Disclaimer Footer */
+.app-footer {
+  width: 100%;
+  max-width: 1380px;
+  margin: auto auto 0;
+  padding: 14px 24px 24px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-subtle);
+  text-align: center;
+  line-height: 1.6;
 }
 
 /* CFTC Week-over-Week Change Pill */
@@ -1898,7 +1932,11 @@ body[data-simple-mode="1"] .simple-mode-hidden {
   }
 
   .main-content {
-    padding: 12px 12px calc(82px + env(safe-area-inset-bottom, 0px));
+    padding: 12px 12px 16px;
+  }
+
+  .app-footer {
+    padding: 12px 14px calc(76px + env(safe-area-inset-bottom, 0px));
   }
 
   .toast-banner {

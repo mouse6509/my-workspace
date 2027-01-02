@@ -33,7 +33,10 @@ DATA_FILE = BASE_DIR / "data" / "daily-reports.json"
 OUT_FILE = BASE_DIR / "public" / "daily-reports.json"
 
 SEC_HEADERS = {
-    "User-Agent": "InvestFlowPersonalTracker mouse6509@gmail.com",
+    "User-Agent": os.environ.get(
+        "SEC_USER_AGENT",
+        "InvestFlowResearchApp/1.0 (contact@investflow-app.example)",
+    ),
     "Accept": "application/json, text/xml, */*",
     "Accept-Encoding": "identity",
 }
@@ -976,7 +979,7 @@ def _extract_earnings_dates(tk) -> list[date]:
 def fetch_upcoming_events(now_tw: datetime) -> list[dict]:
     """
     Build an upcoming 14-day financial events calendar:
-    1. Big Tech earnings dates (8 giants) via yfinance.
+    1. Big Tech & TSM earnings dates (9 giants) via yfinance.
     2. Deterministic US macro event windows (NFP first Friday, CPI 10th-15th, PCE last Friday).
     3. Google News RSS check for upcoming FOMC/Fed rate decision mentions.
     Returns up to 6 sorted events.
@@ -985,8 +988,9 @@ def fetch_upcoming_events(now_tw: datetime) -> list[dict]:
     end_date = today + timedelta(days=14)
     events: list[dict] = []
 
-    # 1. Big Tech earnings (within next 14 days)
-    for sym, name, _ in SEC_COMPANIES:
+    # 1. Big Tech & TSM earnings (within next 14 days)
+    earnings_targets = [(sym, name) for sym, name, _ in SEC_COMPANIES] + [("TSM", "台積電 ADR")]
+    for sym, name in earnings_targets:
         try:
             tk = yf.Ticker(sym)
             edates = _extract_earnings_dates(tk)

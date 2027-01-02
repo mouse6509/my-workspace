@@ -279,7 +279,7 @@ def main():
         period="6mo",
         interval="1d",
         group_by="ticker",
-        auto_adjust=False,
+        auto_adjust=True,
         progress=False,
         threads=False,
     )

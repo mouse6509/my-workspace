@@ -65,6 +65,10 @@
               <span>簡潔模式</span>
               <button class="btn btn-secondary btn-sm" id="simple-mode-btn" title="隱藏期貨進階術語與碰線監控">關閉</button>
             </div>
+            <div class="settings-row">
+              <span>長輩大字體</span>
+              <button class="btn btn-secondary btn-sm" id="large-text-btn" title="放大全站文字至 16px">關閉</button>
+            </div>
             <div class="sync-code-box">
               <div class="settings-row" style="margin-bottom:6px;">
                 <span>📋 跨裝置同步碼</span>
@@ -806,30 +810,34 @@
                   <option value="dca">💰 定期定額 (DCA) 每月扣款存股回測</option>
                 </select>
               </label>
-              <label>
+              <label class="wave-only-ctrl">
                 <span>交易方向</span>
                 <select id="bt-direction">
                   <option value="LONG" selected>純做多 (Long)</option>
                   <option value="BOTH">多空雙向 (Long + Short)</option>
                 </select>
               </label>
+              <label class="dca-only-ctrl" style="display:none;">
+                <span>每月扣款金額</span>
+                <input type="number" id="bt-dca-amount" value="5000" min="100" step="500" class="mono" />
+              </label>
               <label>
                 <span>單邊手續費+滑價 (%)</span>
                 <input type="number" id="bt-fee-pct" value="0.05" min="0" max="2" step="0.01" class="mono" />
               </label>
-              <label>
+              <label class="wave-only-ctrl">
                 <span>快線 MA (日)</span>
                 <input type="number" id="bt-fast-ma" value="10" min="3" max="30" class="mono" />
               </label>
-              <label>
+              <label class="wave-only-ctrl">
                 <span>趨勢慢線 MA (日)</span>
                 <input type="number" id="bt-slow-ma" value="50" min="20" max="120" class="mono" />
               </label>
-              <label>
+              <label class="wave-only-ctrl">
                 <span>停損 ATR 倍數</span>
                 <input type="number" id="bt-atr-mult" value="1.5" min="0.5" max="3.5" step="0.1" class="mono" />
               </label>
-              <label>
+              <label class="wave-only-ctrl">
                 <span>單筆風險 (%)</span>
                 <input type="number" id="bt-risk-pct" value="1.5" min="0.5" max="5" step="0.25" class="mono" />
               </label>
@@ -895,6 +903,10 @@
         </div>
       </section>
     </main>
+
+    <footer class="app-footer" role="contentinfo">
+      ※ 本站資訊、報價與回測結果僅供個人研究與紀律參考，不構成任何投資建議；投資與期貨交易具槓桿風險，請審慎評估。
+    </footer>
 
     <!-- App-Like Mobile Bottom Navigation Bar -->
     <nav class="bottom-nav" aria-label="手機底部導覽">

@@ -33,6 +33,10 @@ MA_MONITOR_PATHS = [
     BASE_DIR / "public" / "ma-monitor.json",
     BASE_DIR / "data" / "ma-monitor.json",
 ]
+SECTOR_RADAR_PATHS = [
+    BASE_DIR / "public" / "sector-radar.json",
+    BASE_DIR / "data" / "sector-radar.json",
+]
 SITE_URL = "https://mouse6509.github.io/my-workspace/"
 
 
@@ -55,6 +59,7 @@ def build_message(
     market: dict | None,
     now_tw: datetime,
     ma_monitor: dict | None = None,
+    sector_radar: dict | None = None,
 ) -> str:
     date_str = report.get("date", "")
     is_monday = now_tw.weekday() == 0
@@ -66,10 +71,18 @@ def build_message(
         b for b in (report.get("summary") or [])
         if "SEC EDGAR" not in b and "CFTC" not in b
     ]
-    if summary:
+    top_picks = ((sector_radar or {}).get("lazySummary") or {}).get("topPicks") or []
+    top_pick_syms = [
+        p.get("symbol")
+        for p in top_picks
+        if isinstance(p, dict) and p.get("symbol")
+    ][:3]
+    if summary or top_pick_syms:
         lines.append("【盤勢重點】")
         for b in summary[:2]:
             lines.append(f"• {b}")
+        if top_pick_syms:
+            lines.append(f"• 🟢 綠燈龍頭：{' / '.join(top_pick_syms)}（多頭未過熱）")
         lines.append("")
 
     # 2. Key quotes snapshot (US ETFs, Index Futures, TW/FX, BTC, Gold/Silver/Oil)
@@ -180,6 +193,7 @@ def build_message(
 
     lines.append("")
     lines.append(f"🔗 完整美股大戶動向、板塊雷達與新聞原文：\n{SITE_URL}")
+    lines.append("※ 僅供資訊整理與研究參考，不構成投資建議。")
 
     msg = "\n".join(lines).strip()
     if len(msg) > 4900:
@@ -240,7 +254,14 @@ def main():
     report = archive["reports"][0]
     market = load_json_first([MARKET_PATH])
     ma_monitor = load_json_first(MA_MONITOR_PATHS)
-    message = build_message(report, market, now_tw, ma_monitor=ma_monitor)
+    sector_radar = load_json_first(SECTOR_RADAR_PATHS)
+    message = build_message(
+        report,
+        market,
+        now_tw,
+        ma_monitor=ma_monitor,
+        sector_radar=sector_radar,
+    )
 
     if dry_run:
         print("--- LINE MESSAGE PREVIEW ---")

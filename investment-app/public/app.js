@@ -127,6 +127,7 @@ function createDefaultState() {
       displayCurrency: "TWD",
       fxRate: 32.5,
       simpleMode: false,
+      largeText: false,
       riskCapital: null,
       riskCapitalTwd: null,
     },
@@ -258,8 +259,27 @@ function saveState() {
 }
 
 /* ---------- Helpers ---------- */
+function escapeHtml(str) {
+  if (str == null) return "";
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function safeHref(url) {
+  if (typeof url !== "string") return "#";
+  const trimmed = url.trim();
+  if (/^https?:\/\//i.test(trimmed)) {
+    return escapeHtml(trimmed);
+  }
+  return "#";
+}
+
 let toastTimer = null;
-function showToast(msg) {
+function showToast(msg, durationMs = 2600) {
   const el = document.getElementById("toast-banner");
   if (!el || !msg) return;
   el.textContent = msg;
@@ -267,7 +287,7 @@ function showToast(msg) {
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     el.classList.remove("show");
-  }, 2800);
+  }, durationMs);
 }
 
 async function copyTextToClipboard(text) {
@@ -490,9 +510,21 @@ function renderPortfolio() {
     ? (totalDayChangeDisp / (totalValueDisp - totalDayChangeDisp)) * 100
     : 0;
 
+  let totalDividendsDisp = 0;
+  for (const tx of state.transactions) {
+    if (tx.type === "DIVIDEND") {
+      const txCurr = getAssetCurrency(tx.symbol, tx.category);
+      const amt = (Number(tx.qty) || 0) * (Number(tx.price) || 0);
+      totalDividendsDisp += convertAmount(amt, txCurr, dispCurr);
+    }
+  }
+
   document.getElementById("kpi-total-value").textContent = formatMoney(totalValueDisp, dispCurr);
   document.getElementById("kpi-total-cost").textContent = formatMoney(totalCostDisp, dispCurr);
-  document.getElementById("kpi-holdings-count").textContent = `共 ${enriched.length} 檔持股`;
+  document.getElementById("kpi-holdings-count").textContent =
+    totalDividendsDisp > 0
+      ? `共 ${enriched.length} 檔持股 · 累計領息 ${formatMoney(totalDividendsDisp, dispCurr)}`
+      : `共 ${enriched.length} 檔持股`;
   document.getElementById("kpi-fx-note").textContent = `匯率基準：1 USD = ${state.settings.fxRate} TWD`;
 
   const pnlEl = document.getElementById("kpi-total-pnl");
@@ -583,23 +615,24 @@ function renderHoldingsTable(holdings, dispCurr) {
       (h) => `
       <tr>
         <td>
-          <strong>${h.name}</strong>
-          <div style="font-size:11px;color:var(--text-muted);" class="mono">${h.symbol}</div>
+          <strong>${escapeHtml(h.name)}</strong>
+          <div style="font-size:11px;color:var(--text-muted);" class="mono">${escapeHtml(h.symbol)}</div>
         </td>
-        <td><span class="badge">${CATEGORY_META[h.category]?.label || h.category}</span></td>
+        <td><span class="badge">${escapeHtml(CATEGORY_META[h.category]?.label || h.category)}</span></td>
         <td class="num mono">${h.qty.toLocaleString("en-US", { maximumFractionDigits: 4 })}</td>
         <td class="num mono">${formatPrice(h.avgCost, h.currency)}</td>
         <td class="num">
-          <input type="number" step="any" class="inline-price-input" data-price-symbol="${h.symbol}" value="${h.currentPrice}" title="點擊可直接修改現價" />
+          <input type="number" step="any" class="inline-price-input" data-price-symbol="${escapeHtml(h.symbol)}" value="${h.currentPrice}" title="點擊可直接修改現價" />
         </td>
         <td class="num mono"><strong>${formatMoney(h.marketValDisp, dispCurr)}</strong></td>
         <td class="num mono ${pnlClass(h.pnlDisp)}">
           ${h.pnlDisp >= 0 ? "+" : ""}${formatMoney(h.pnlDisp, dispCurr)}
           <div style="font-size:11px;">${formatPct(h.pnlPct)}</div>
+          ${h.dividends > 0 ? `<div style="font-size:11px;color:var(--accent);">領息 ${formatMoney(h.dividends, h.currency)}</div>` : ""}
         </td>
         <td class="actions-col">
-          <button class="btn btn-ghost btn-sm" data-open-chart="${h.symbol}">看線圖</button>
-          <button class="btn btn-ghost btn-sm" data-open-note="${h.symbol}">筆記</button>
+          <button class="btn btn-ghost btn-sm" data-open-chart="${escapeHtml(h.symbol)}">看線圖</button>
+          <button class="btn btn-ghost btn-sm" data-open-note="${escapeHtml(h.symbol)}">筆記</button>
         </td>
       </tr>`
     )
@@ -651,15 +684,15 @@ function renderTransactionsTable() {
       const typeLabel = tx.type === "BUY" ? "買入" : tx.type === "SELL" ? "賣出" : "領息";
       return `
         <tr>
-          <td class="mono">${tx.date}</td>
+          <td class="mono">${escapeHtml(tx.date)}</td>
           <td><span class="badge ${badgeCls}">${typeLabel}</span></td>
-          <td><strong>${tx.name}</strong> <span class="mono" style="color:var(--text-muted);font-size:11px;">${tx.symbol}</span></td>
+          <td><strong>${escapeHtml(tx.name)}</strong> <span class="mono" style="color:var(--text-muted);font-size:11px;">${escapeHtml(tx.symbol)}</span></td>
           <td class="num mono">${Number(tx.qty).toLocaleString("en-US", { maximumFractionDigits: 4 })}</td>
           <td class="num mono">${formatPrice(tx.price, curr)}</td>
           <td class="num mono">${formatMoney(total, curr)}</td>
-          <td style="color:var(--text-muted);">${tx.note || "-"}</td>
+          <td style="color:var(--text-muted);">${escapeHtml(tx.note || "-")}</td>
           <td class="actions-col">
-            <button class="btn btn-ghost btn-sm danger-text" data-del-tx="${tx.id}" title="刪除紀錄">✕</button>
+            <button class="btn btn-ghost btn-sm danger-text" data-del-tx="${escapeHtml(tx.id)}" title="刪除紀錄">✕</button>
           </td>
         </tr>`;
     })
@@ -964,10 +997,10 @@ function renderMarketSidebar() {
               const price = getEffectivePrice(a.symbol);
               const chg = a.prevClose ? ((price - a.prevClose) / a.prevClose) * 100 : 0;
               return `
-                <button class="market-item ${a.symbol === selectedSymbol ? "active" : ""}" data-select-sym="${a.symbol}">
+                <button class="market-item ${a.symbol === selectedSymbol ? "active" : ""}" data-select-sym="${escapeHtml(a.symbol)}">
                   <div>
-                    <div class="market-item-name">${a.name}</div>
-                    <div class="market-item-sym mono">${a.symbol}</div>
+                    <div class="market-item-name">${escapeHtml(a.name)}</div>
+                    <div class="market-item-sym mono">${escapeHtml(a.symbol)}</div>
                   </div>
                   <div class="market-item-right mono">
                     <div>${formatPrice(price, a.currency)}</div>
@@ -1401,7 +1434,7 @@ function renderTechnicalInsights(candles, asset) {
   let trendDesc = "短期均線與月線糾結，建議等待明確方向再動作。";
   if (close > m5 && m5 > m20) {
     trendTitle = "多頭排列（偏強）";
-    trendDesc = `${asset.name} 目前站穩 5 日線與 20 日月線之上，短中期趨勢偏多，可留意拉回均線時的支撐。`;
+    trendDesc = `${escapeHtml(asset.name)} 目前站穩 5 日線與 20 日月線之上，短中期趨勢偏多，可留意拉回均線時的支撐。`;
   } else if (close < m5 && m5 < m20) {
     trendTitle = "空頭排列（偏弱）";
     trendDesc = `價格位於 5 日線與 20 日月線之下，短線賣壓較重，新手建議先觀察止跌訊號再分批承接。`;
@@ -1508,12 +1541,12 @@ function renderBriefMyStrip() {
       const ts = getTargetStatus(price, item.targetBuy, item.targetSell);
 
       return `
-        <button type="button" class="my-strip-card ${ts.cardClass}" data-strip-sym="${item.symbol}">
+        <button type="button" class="my-strip-card ${ts.cardClass}" data-strip-sym="${escapeHtml(item.symbol)}">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;">
-            <strong style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.name}</strong>
+            <strong style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.name)}</strong>
             ${item.isHeld ? `<span class="badge badge-buy" style="font-size:10px;padding:1px 6px;">持股</span>` : ""}
           </div>
-          <div class="mono" style="font-size:11px;color:var(--text-muted);">${item.symbol}</div>
+          <div class="mono" style="font-size:11px;color:var(--text-muted);">${escapeHtml(item.symbol)}</div>
           <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;width:100%;margin-top:4px;">
             <span class="mono" style="font-weight:700;font-size:14px;">${formatPrice(price, curr)}</span>
             <span class="mono ${pnlClass(chgPct)}" style="font-size:11.5px;font-weight:600;">${formatPct(chgPct)}</span>
@@ -1553,13 +1586,13 @@ function renderWatchlist() {
         const curr = getAssetCurrency(w.symbol, w.category);
         const ts = getTargetStatus(price, w.targetBuy, w.targetSell);
         return `
-          <div class="wl-card ${w.symbol === selectedWatchlistSymbol ? "active" : ""} ${ts.cardClass}" data-wl-sym="${w.symbol}">
+          <div class="wl-card ${w.symbol === selectedWatchlistSymbol ? "active" : ""} ${ts.cardClass}" data-wl-sym="${escapeHtml(w.symbol)}">
             <div class="wl-card-top">
-              <strong>${w.name} <span class="mono" style="font-size:12px;color:var(--text-muted);">${w.symbol}</span></strong>
-              <span class="badge">${w.tag}</span>
+              <strong>${escapeHtml(w.name)} <span class="mono" style="font-size:12px;color:var(--text-muted);">${escapeHtml(w.symbol)}</span></strong>
+              <span class="badge">${escapeHtml(w.tag)}</span>
             </div>
             <div class="wl-card-meta">
-              <span>${CATEGORY_META[w.category]?.label || w.category}</span>
+              <span>${escapeHtml(CATEGORY_META[w.category]?.label || w.category)}</span>
               <span class="mono">現價 ${formatPrice(price, curr)}</span>
             </div>
             ${
@@ -1643,7 +1676,7 @@ async function renderWhalesView() {
   }
 
   dateSelect.innerHTML = archive.reports
-    .map((r) => `<option value="${r.date}" ${r.date === selectedReportDate ? "selected" : ""}>${r.date}</option>`)
+    .map((r) => `<option value="${escapeHtml(r.date)}" ${r.date === selectedReportDate ? "selected" : ""}>${escapeHtml(r.date)}</option>`)
     .join("");
 
   const report = archive.reports.find((r) => r.date === selectedReportDate) || archive.reports[0];
@@ -1662,11 +1695,11 @@ async function renderWhalesView() {
           const isHigh = ev.impact === "high";
           return `
             <div class="event-item ${isHigh ? "event-impact-high" : ""}">
-              <span class="badge mono">${ev.dayLabel || ev.date || ""}</span>
-              <span class="badge">${ev.category || "財經"}</span>
+              <span class="badge mono">${escapeHtml(ev.dayLabel || ev.date || "")}</span>
+              <span class="badge">${escapeHtml(ev.category || "財經")}</span>
               ${isHigh ? `<span class="light-badge light-red">高影響</span>` : ""}
-              <strong style="flex:1;min-width:140px;font-size:13px;">${ev.title}</strong>
-              ${ev.sourceUrl ? `<a class="source-link" href="${ev.sourceUrl}" target="_blank" rel="noopener noreferrer">詳情 ↗</a>` : ""}
+              <strong style="flex:1;min-width:140px;font-size:13px;">${escapeHtml(ev.title)}</strong>
+              ${ev.sourceUrl ? `<a class="source-link" href="${safeHref(ev.sourceUrl)}" target="_blank" rel="noopener noreferrer">詳情 ↗</a>` : ""}
             </div>`;
         })
         .join("");
@@ -1696,13 +1729,13 @@ async function renderWhalesView() {
         .map((n) => {
           const isHigh = n.importance === "high";
           const catBadge = n.category
-            ? `<span class="badge news-cat-badge">${n.category}</span>`
+            ? `<span class="badge news-cat-badge">${escapeHtml(n.category)}</span>`
             : "";
           return `
           <li class="${isHigh ? "news-item-high" : ""}">
-            <span class="badge" style="margin-right:6px;">${n.dayLabel || n.publishedDate || "新聞"}</span>${catBadge}<strong>${n.title}</strong>
-            <span style="color:var(--text-muted);font-size:12px;">（${n.source || "財經新聞"}）</span>
-            ${n.url ? `<a class="source-link" href="${n.url}" target="_blank" rel="noopener noreferrer" style="margin-left:6px;">原文 ↗</a>` : ""}
+            <span class="badge" style="margin-right:6px;">${escapeHtml(n.dayLabel || n.publishedDate || "新聞")}</span>${catBadge}<strong>${escapeHtml(n.title)}</strong>
+            <span style="color:var(--text-muted);font-size:12px;">（${escapeHtml(n.source || "財經新聞")}）</span>
+            ${n.url ? `<a class="source-link" href="${safeHref(n.url)}" target="_blank" rel="noopener noreferrer" style="margin-left:6px;">原文 ↗</a>` : ""}
           </li>`;
         })
         .join("");
@@ -1714,17 +1747,17 @@ async function renderWhalesView() {
 
   // 1. Summary bullets
   summaryEl.innerHTML = (report.summary || [])
-    .map((line) => `<li>${line}</li>`)
+    .map((line) => `<li>${escapeHtml(line)}</li>`)
     .join("") || `<li>當日無摘要內容</li>`;
 
   // 2. Benchmarks
   benchEl.innerHTML = (report.benchmarks || [])
     .map(
       (b) => `
-      <a class="bench-card" href="${b.sourceUrl}" target="_blank" rel="noopener noreferrer" title="前往 ${b.sourceName} 核對">
+      <a class="bench-card" href="${safeHref(b.sourceUrl)}" target="_blank" rel="noopener noreferrer" title="前往 ${escapeHtml(b.sourceName)} 核對">
         <div class="bench-top">
-          <span class="bench-sym mono">${b.symbol}</span>
-          <span>${b.name} ↗</span>
+          <span class="bench-sym mono">${escapeHtml(b.symbol)}</span>
+          <span>${escapeHtml(b.name)} ↗</span>
         </div>
         <div class="bench-val mono">
           <span>${b.price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
@@ -1744,14 +1777,14 @@ async function renderWhalesView() {
         : "";
       return `
         <tr>
-          <td><strong>${f.name}</strong> <span class="mono" style="color:var(--text-muted);font-size:11px;">${f.symbol}</span></td>
-          <td><span class="badge">${f.sector}</span></td>
+          <td><strong>${escapeHtml(f.name)}</strong> <span class="mono" style="color:var(--text-muted);font-size:11px;">${escapeHtml(f.symbol)}</span></td>
+          <td><span class="badge">${escapeHtml(f.sector)}</span></td>
           <td class="num mono">$${f.price.toFixed(2)}</td>
           <td class="num mono ${pnlClass(f.changePct)}">${formatPct(f.changePct)}</td>
           <td class="num mono"><strong>${f.relVol.toFixed(2)}x</strong></td>
           <td class="num mono">$${f.dollarVolB.toFixed(2)}B</td>
-          <td><span class="badge ${sigCls}">${f.signal}</span></td>
-          <td class="actions-col"><a class="source-link" href="${f.sourceUrl}" target="_blank" rel="noopener noreferrer">Yahoo ↗</a></td>
+          <td><span class="badge ${sigCls}">${escapeHtml(f.signal)}</span></td>
+          <td class="actions-col"><a class="source-link" href="${safeHref(f.sourceUrl)}" target="_blank" rel="noopener noreferrer">Yahoo ↗</a></td>
         </tr>`;
     })
     .join("");
@@ -1771,16 +1804,16 @@ async function renderWhalesView() {
             : "詳見原文";
           return `
             <tr>
-              <td class="mono">${x.filingDate}</td>
-              <td><strong>${x.ticker}</strong> <span style="color:var(--text-muted);font-size:11px;">${x.company}</span></td>
-              <td><span class="badge">${x.form}</span></td>
+              <td class="mono">${escapeHtml(x.filingDate)}</td>
+              <td><strong>${escapeHtml(x.ticker)}</strong> <span style="color:var(--text-muted);font-size:11px;">${escapeHtml(x.company)}</span></td>
+              <td><span class="badge">${escapeHtml(x.form)}</span></td>
               <td>
-                <div><strong>${x.insider || "公司內部人／機構"}</strong></div>
-                <div style="font-size:11px;color:var(--text-muted);">${x.role || ""}</div>
+                <div><strong>${escapeHtml(x.insider || "公司內部人／機構")}</strong></div>
+                <div style="font-size:11px;color:var(--text-muted);">${escapeHtml(x.role || "")}</div>
               </td>
-              <td><span class="badge ${badgeCls}">${x.action}</span></td>
-              <td class="num mono">${valStr}</td>
-              <td class="actions-col"><a class="source-link" href="${x.sourceUrl}" target="_blank" rel="noopener noreferrer">SEC 原文 ↗</a></td>
+              <td><span class="badge ${badgeCls}">${escapeHtml(x.action)}</span></td>
+              <td class="num mono">${escapeHtml(valStr)}</td>
+              <td class="actions-col"><a class="source-link" href="${safeHref(x.sourceUrl)}" target="_blank" rel="noopener noreferrer">SEC 原文 ↗</a></td>
             </tr>`;
         })
         .join("")
@@ -1796,20 +1829,25 @@ async function renderWhalesView() {
           const wowHtml = hasWow
             ? `<div style="margin-top:2px;"><span class="wow-badge mono ${pnlClass(wowVal)}">週變動 ${wowVal >= 0 ? "+" : ""}${wowVal.toLocaleString("en-US")}</span></div>`
             : "";
+          const hasSecWow = c.secondaryChangeNet != null && !Number.isNaN(Number(c.secondaryChangeNet));
+          const secWowVal = hasSecWow ? Number(c.secondaryChangeNet) : 0;
+          const secWowHtml = hasSecWow
+            ? ` <span class="wow-badge mono ${pnlClass(secWowVal)}">週 ${secWowVal >= 0 ? "+" : ""}${secWowVal.toLocaleString("en-US")}</span>`
+            : "";
           return `
           <tr>
-            <td><strong>${c.market}</strong></td>
-            <td class="mono" style="font-size:12px;">${c.reportDate}</td>
+            <td><strong>${escapeHtml(c.market)}</strong></td>
+            <td class="mono" style="font-size:12px;">${escapeHtml(c.reportDate)}</td>
             <td>
-              <div style="font-size:12px;">${c.group}</div>
-              ${c.secondaryGroup ? `<div style="font-size:11px;color:var(--text-muted);">${c.secondaryGroup}: <span class="mono ${pnlClass(c.secondaryNet)}">${c.secondaryNet >= 0 ? "+" : ""}${c.secondaryNet.toLocaleString("en-US")}</span></div>` : ""}
+              <div style="font-size:12px;">${escapeHtml(c.group)}</div>
+              ${c.secondaryGroup ? `<div style="font-size:11px;color:var(--text-muted);">${escapeHtml(c.secondaryGroup)}: <span class="mono ${pnlClass(c.secondaryNet)}">${c.secondaryNet >= 0 ? "+" : ""}${c.secondaryNet.toLocaleString("en-US")}</span>${secWowHtml}</div>` : ""}
             </td>
             <td class="num mono ${pnlClass(c.net)}">
               <strong>${c.net >= 0 ? "+" : ""}${c.net.toLocaleString("en-US")}</strong>
               ${wowHtml}
               <div style="font-size:10px;color:var(--text-muted);">多 ${c.long.toLocaleString("en-US")} / 空 ${c.short.toLocaleString("en-US")}</div>
             </td>
-            <td class="actions-col"><a class="source-link" href="${c.sourceUrl}" target="_blank" rel="noopener noreferrer">CFTC ↗</a></td>
+            <td class="actions-col"><a class="source-link" href="${safeHref(c.sourceUrl)}" target="_blank" rel="noopener noreferrer">CFTC ↗</a></td>
           </tr>`;
         })
         .join("")
@@ -1822,10 +1860,10 @@ async function renderWhalesView() {
         .map(
           (f) => `
           <tr>
-            <td><strong>${f.fund}</strong></td>
-            <td class="mono">${f.reportPeriod || "-"}</td>
-            <td class="mono">${f.filingDate}</td>
-            <td class="actions-col"><a class="source-link" href="${f.sourceUrl}" target="_blank" rel="noopener noreferrer">SEC 13F ↗</a></td>
+            <td><strong>${escapeHtml(f.fund)}</strong></td>
+            <td class="mono">${escapeHtml(f.reportPeriod || "-")}</td>
+            <td class="mono">${escapeHtml(f.filingDate)}</td>
+            <td class="actions-col"><a class="source-link" href="${safeHref(f.sourceUrl)}" target="_blank" rel="noopener noreferrer">SEC 13F ↗</a></td>
           </tr>`
         )
         .join("")
@@ -1905,12 +1943,13 @@ async function updateRiskCalculator(resetEntry = false) {
 
   const stopOverrideEl = document.getElementById("risk-stop-override");
   const stopOverrideVal = stopOverrideEl ? parseFloat(stopOverrideEl.value) : NaN;
-  const useStructuralStop = !Number.isNaN(stopOverrideVal) && stopOverrideVal > 0 && Math.abs(entry - stopOverrideVal) > 0.00001;
+  const hasStopOverride = !Number.isNaN(stopOverrideVal) && stopOverrideVal > 0;
+  const wrongSideStop =
+    hasStopOverride &&
+    ((side === "LONG" && stopOverrideVal >= entry) ||
+      (side === "SHORT" && stopOverrideVal <= entry));
 
-  const stopPoints = useStructuralStop ? Math.abs(entry - stopOverrideVal) : atr * atrMult;
   const riskBudget = capital * (riskPct / 100);
-  const riskPerUnit = stopPoints * cfg.pointValue;
-  const units = riskPerUnit > 0 ? Math.floor(riskBudget / riskPerUnit) : 0;
   const unitName = isStock ? "股" : "口";
 
   const sizeLabelEl = document.getElementById("risk-size-label");
@@ -1919,8 +1958,29 @@ async function updateRiskCalculator(resetEntry = false) {
   if (budgetLabelEl) budgetLabelEl.textContent = isStock ? "單筆風險預算 / 每股風險" : "單筆風險預算 / 單口風險";
 
   const prefix = effCurrency === "TWD" ? "NT$" : "$";
-  document.getElementById("risk-out-contracts").textContent = `${units.toLocaleString("en-US")} ${unitName}`;
   const statusEl = document.getElementById("risk-out-status");
+
+  if (wrongSideStop) {
+    document.getElementById("risk-out-contracts").textContent = `0 ${unitName}`;
+    statusEl.textContent = "停損價方向錯誤：做多須低於進場價 / 做空須高於進場價";
+    statusEl.style.color = "#dc2626";
+    document.getElementById("risk-out-budget").textContent = `${prefix}${Math.round(riskBudget).toLocaleString("en-US")}`;
+    document.getElementById("risk-out-per-lot").textContent = "停損方向無效，請重新輸入";
+    document.getElementById("risk-order-plan").innerHTML = `
+      <div class="order-step" style="grid-column:1 / -1;border:1px solid #dc2626;">
+        <span class="order-step-label" style="color:#dc2626;">⚠️ 停損價方向錯誤</span>
+        <strong class="order-step-val" style="font-size:13px;color:#dc2626;">做多須低於進場價（< ${entry.toFixed(2)}）／ 做空須高於進場價（> ${entry.toFixed(2)}）</strong>
+      </div>`;
+    lastOrderPlanText = "";
+    return;
+  }
+
+  const useStructuralStop = hasStopOverride && Math.abs(entry - stopOverrideVal) > 0.00001;
+  const stopPoints = useStructuralStop ? Math.abs(entry - stopOverrideVal) : atr * atrMult;
+  const riskPerUnit = stopPoints * cfg.pointValue;
+  const units = riskPerUnit > 0 ? Math.floor(riskBudget / riskPerUnit) : 0;
+
+  document.getElementById("risk-out-contracts").textContent = `${units.toLocaleString("en-US")} ${unitName}`;
   if (units >= 1) {
     statusEl.textContent = `符合風控（實際風險 ${prefix}${Math.round(units * riskPerUnit).toLocaleString("en-US")}）`;
     statusEl.style.color = "var(--down)";
@@ -1974,7 +2034,19 @@ async function updateRiskCalculator(resetEntry = false) {
   ].join("\n");
 }
 
+function syncBacktestControlVisibility() {
+  const mode = document.getElementById("bt-mode")?.value || "pullback";
+  const isDca = mode === "dca";
+  document.querySelectorAll(".wave-only-ctrl").forEach((el) => {
+    el.style.display = isDca ? "none" : "";
+  });
+  document.querySelectorAll(".dca-only-ctrl").forEach((el) => {
+    el.style.display = isDca ? "" : "none";
+  });
+}
+
 async function runBacktest() {
+  syncBacktestControlVisibility();
   const symbol = document.getElementById("bt-symbol").value;
   const mode = document.getElementById("bt-mode").value;
   const direction = document.getElementById("bt-direction")?.value || "LONG";
@@ -2003,7 +2075,7 @@ async function runBacktest() {
 
   // ========== Mode: DCA Monthly Dollar-Cost Averaging ==========
   if (mode === "dca") {
-    const monthlyAmt = 1000;
+    const monthlyAmt = Math.max(100, parseFloat(document.getElementById("bt-dca-amount")?.value) || 5000);
     const feeRate = feePct / 100;
     let totalInvested = 0;
     let totalShares = 0;
@@ -2056,7 +2128,7 @@ async function runBacktest() {
     if (kpiL4) kpiL4.textContent = "最大回撤 (Max Drawdown)";
     if (leg1) leg1.textContent = "定期定額總市值 ($)";
     if (leg2) leg2.textContent = "累積投入成本 ($)";
-    if (tradesTitle) tradesTitle.textContent = "每月定期定額扣款明細（每 21 交易日投入 $1,000）";
+    if (tradesTitle) tradesTitle.textContent = `每月定期定額扣款明細（每 21 交易日投入 $${monthlyAmt.toLocaleString("en-US")}）`;
     if (tradesHint) tradesHint.textContent = `已扣除單邊手續費+滑價 ${feePct.toFixed(2)}%，比較各期扣款買進成本與期末價值`;
     if (tradesThead) {
       tradesThead.innerHTML = `
@@ -2104,7 +2176,7 @@ async function runBacktest() {
             <td class="num mono">${b.price.toFixed(2)}</td>
             <td class="mono">${latestDate}</td>
             <td class="num mono">${latestPrice.toFixed(2)}</td>
-            <td><span class="badge">第 ${b.seq} 期 ($${b.amount})</span></td>
+            <td><span class="badge">第 ${b.seq} 期 ($${b.amount.toLocaleString("en-US")})</span></td>
             <td class="num mono ${pnlClass(ret)}"><strong>${formatPct(ret)}</strong></td>
             <td class="num mono">$${curVal.toFixed(0)}</td>
           </tr>`;
@@ -2121,7 +2193,7 @@ async function runBacktest() {
   if (leg1) leg1.textContent = "策略資金曲線 (起始 $10,000)";
   if (leg2) leg2.textContent = "買進持有基準線";
   if (tradesTitle) tradesTitle.textContent = "逐筆回測交易明細";
-  if (tradesHint) tradesHint.textContent = `已納入雙邊手續費+滑價 ${(feePct * 2).toFixed(2)}% 與真實隔夜跳空缺口，無人工止損上限`;
+  if (tradesHint) tradesHint.textContent = `訊號隔日開盤進場，已納入雙邊手續費+滑價 ${(feePct * 2).toFixed(2)}% 與真實隔夜跳空缺口`;
   if (tradesThead) {
     tradesThead.innerHTML = `
       <tr>
@@ -2276,17 +2348,19 @@ async function runBacktest() {
       }
 
       if (enterSide) {
-        const initStopDist = Math.max(curAtr * atrMult, bar.c * 0.005);
-        const rawLev = (riskPct / 100) / (initStopDist / bar.c);
+        const nextBar = candles[i + 1];
+        const entryPrice = nextBar.o;
+        const initStopDist = Math.max(curAtr * atrMult, entryPrice * 0.005);
+        const rawLev = (riskPct / 100) / (initStopDist / entryPrice);
         const leverage = Math.min(2.5, Math.max(0.25, rawLev));
         pos = {
           side: enterSide,
-          entryIdx: i,
-          entryPrice: bar.c,
+          entryIdx: i + 1,
+          entryPrice,
           initStopDist,
-          stopPrice: enterSide === "LONG" ? bar.c - initStopDist : bar.c + initStopDist,
-          highestHigh: bar.h,
-          lowestLow: bar.l,
+          stopPrice: enterSide === "LONG" ? entryPrice - initStopDist : entryPrice + initStopDist,
+          highestHigh: nextBar.h,
+          lowestLow: nextBar.l,
           breakevenMoved: false,
           trailingActive: false,
           leverage,
@@ -2296,7 +2370,7 @@ async function runBacktest() {
 
     // Mark-to-market equity
     let mtm = equity;
-    if (pos) {
+    if (pos && i >= pos.entryIdx) {
       const dir = pos.side === "LONG" ? 1 : -1;
       const openRet = dir * ((bar.c - pos.entryPrice) / pos.entryPrice);
       mtm = Math.max(0, equity * (1 + openRet * pos.leverage));
@@ -2350,7 +2424,8 @@ async function runBacktest() {
   document.getElementById("bt-kpi-bh").textContent = `買進持有：${formatPct(bhRet)}`;
 
   document.getElementById("bt-kpi-winrate").textContent = `${winRate.toFixed(1)}%`;
-  document.getElementById("bt-kpi-trades").textContent = `共 ${trades.length} 筆（勝 ${wins.length} / 敗 ${losses.length}）`;
+  const sampleWarn = trades.length < 30 ? "（⚠️ 樣本 < 30 筆，僅供參考）" : "";
+  document.getElementById("bt-kpi-trades").textContent = `共 ${trades.length} 筆（勝 ${wins.length} / 敗 ${losses.length}）${sampleWarn}`;
 
   document.getElementById("bt-kpi-rr").textContent = `${rrRatio.toFixed(2)} : 1`;
   document.getElementById("bt-kpi-pf").textContent = `獲利因子：${profitFactor.toFixed(2)}`;
@@ -2568,8 +2643,9 @@ let sectorRadarData = null;
 let radarFilter = "ALL";
 
 function lightBadgeHtml(light, verdict) {
-  const icon = light === "green" ? "🟢" : light === "yellow" ? "🟡" : light === "red" ? "🔴" : "⚪";
-  return `<span class="light-badge light-${light}">${icon} ${verdict}</span>`;
+  const safeLight = ["green", "yellow", "red", "gray"].includes(light) ? light : "gray";
+  const icon = safeLight === "green" ? "🟢" : safeLight === "yellow" ? "🟡" : safeLight === "red" ? "🔴" : "⚪";
+  return `<span class="light-badge light-${safeLight}">${icon} ${escapeHtml(verdict)}</span>`;
 }
 
 function scoreColor(score) {
@@ -2618,7 +2694,7 @@ async function renderRadarView() {
         .map(
           (s, idx) => `
           <div class="radar-sum-row">
-            <span><strong>#${idx + 1} ${s.name}</strong> <span class="mono" style="color:var(--text-muted);font-size:11px;">${s.etf}</span></span>
+            <span><strong>#${idx + 1} ${escapeHtml(s.name)}</strong> <span class="mono" style="color:var(--text-muted);font-size:11px;">${escapeHtml(s.etf)}</span></span>
             <span class="mono ${pnlClass(s.ret20d)}">近月 ${formatPct(s.ret20d)} · ${s.score}分</span>
           </div>`
         )
@@ -2630,7 +2706,7 @@ async function renderRadarView() {
         .map(
           (s) => `
           <div class="radar-sum-row">
-            <span><strong>${s.name}</strong> <span class="mono" style="color:var(--text-muted);font-size:11px;">${s.etf}</span></span>
+            <span><strong>${escapeHtml(s.name)}</strong> <span class="mono" style="color:var(--text-muted);font-size:11px;">${escapeHtml(s.etf)}</span></span>
             <span class="mono ${pnlClass(s.ret20d)}">近月 ${formatPct(s.ret20d)} · ${s.score}分</span>
           </div>`
         )
@@ -2647,8 +2723,8 @@ async function renderRadarView() {
           <div class="pick-card">
             <div class="pick-top">
               <div>
-                <strong>${p.name}</strong>
-                <div class="mono" style="font-size:11px;color:var(--text-muted);">${p.symbol} · ${p.sectorName}</div>
+                <strong>${escapeHtml(p.name)}</strong>
+                <div class="mono" style="font-size:11px;color:var(--text-muted);">${escapeHtml(p.symbol)} · ${escapeHtml(p.sectorName)}</div>
               </div>
               <span class="mono" style="font-weight:700;">${formatPrice(p.price, p.currency)}</span>
             </div>
@@ -2656,10 +2732,13 @@ async function renderRadarView() {
               ${lightBadgeHtml(p.light, p.verdict)}
               <span class="mono ${pnlClass(p.ret20d)}" style="font-size:12px;">近月 ${formatPct(p.ret20d)}</span>
             </div>
-            <p class="pick-reason">${p.reason}</p>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;">
+            <p class="pick-reason">${escapeHtml(p.reason)}</p>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:auto;">
               <span class="mono" style="font-size:11px;color:var(--text-muted);">強度 ${p.score}/100 · RSI ${p.rsi}</span>
-              <a class="source-link" href="${p.sourceUrl}" target="_blank" rel="noopener noreferrer">Yahoo ↗</a>
+              <div style="display:inline-flex;align-items:center;gap:6px;">
+                <button type="button" class="btn btn-ghost btn-sm" data-open-chart="${escapeHtml(p.symbol)}" data-chart-name="${escapeHtml(p.name)}" data-chart-curr="${escapeHtml(p.currency || "USD")}" data-chart-price="${Number(p.price) || 0}">看K線</button>
+                <a class="source-link" href="${safeHref(p.sourceUrl)}" target="_blank" rel="noopener noreferrer">Yahoo ↗</a>
+              </div>
             </div>
           </div>`
         )
@@ -2688,8 +2767,8 @@ async function renderRadarView() {
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
               <span class="sector-rank mono">#${idx + 1}</span>
               <div>
-                <strong style="font-size:15px;">${sec.name}</strong>
-                <span class="mono" style="font-size:12px;color:var(--text-muted);margin-left:6px;">${etf.symbol} (${etf.name})</span>
+                <strong style="font-size:15px;">${escapeHtml(sec.name)}</strong>
+                <span class="mono" style="font-size:12px;color:var(--text-muted);margin-left:6px;">${escapeHtml(etf.symbol)} (${escapeHtml(etf.name)})</span>
               </div>
               ${lightBadgeHtml(etf.light, etf.verdict)}
             </div>
@@ -2712,7 +2791,7 @@ async function renderRadarView() {
                   <th class="num">現價</th>
                   <th class="num">近5日</th>
                   <th class="num">近1月</th>
-                  <th class="num">vs ${sec.benchmark}</th>
+                  <th class="num">vs ${escapeHtml(sec.benchmark)}</th>
                   <th class="num">RSI</th>
                   <th>懶人結論</th>
                   <th>一句話理由</th>
@@ -2725,8 +2804,8 @@ async function renderRadarView() {
                     (l) => `
                     <tr>
                       <td>
-                        <strong>${l.name}</strong>
-                        <div class="mono" style="font-size:11px;color:var(--text-muted);">${l.symbol}</div>
+                        <strong>${escapeHtml(l.name)}</strong>
+                        <div class="mono" style="font-size:11px;color:var(--text-muted);">${escapeHtml(l.symbol)}</div>
                       </td>
                       <td class="num mono">${formatPrice(l.price, l.currency)}</td>
                       <td class="num mono ${pnlClass(l.ret5d)}">${formatPct(l.ret5d)}</td>
@@ -2734,8 +2813,11 @@ async function renderRadarView() {
                       <td class="num mono ${pnlClass(l.rs20d)}">${formatPct(l.rs20d)}</td>
                       <td class="num mono">${l.rsi}</td>
                       <td>${lightBadgeHtml(l.light, l.verdict)}</td>
-                      <td style="font-size:12px;color:var(--text-muted);min-width:190px;">${l.reason}</td>
-                      <td class="actions-col"><a class="source-link" href="${l.sourceUrl}" target="_blank" rel="noopener noreferrer">Yahoo ↗</a></td>
+                      <td style="font-size:12px;color:var(--text-muted);min-width:190px;">${escapeHtml(l.reason)}</td>
+                      <td class="actions-col">
+                        <button type="button" class="btn btn-ghost btn-sm" data-open-chart="${escapeHtml(l.symbol)}" data-chart-name="${escapeHtml(l.name)}" data-chart-curr="${escapeHtml(l.currency || "USD")}" data-chart-price="${Number(l.price) || 0}">看K線</button>
+                        <a class="source-link" href="${safeHref(l.sourceUrl)}" target="_blank" rel="noopener noreferrer">Yahoo ↗</a>
+                      </td>
                     </tr>`
                   )
                   .join("")}
@@ -2745,6 +2827,35 @@ async function renderRadarView() {
         </article>`;
     })
     .join("");
+
+  const bindRadarChartButtons = (root) => {
+    root.querySelectorAll("[data-open-chart]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sym = btn.dataset.openChart;
+        if (!sym) return;
+        if (!getAsset(sym)) {
+          const curr = btn.dataset.chartCurr || (sym.endsWith(".TW") ? "TWD" : "USD");
+          const cat = curr === "TWD" || sym.endsWith(".TW") ? "TW" : "US";
+          const price = parseFloat(btn.dataset.chartPrice) || 100;
+          state.assets.push({
+            symbol: sym,
+            name: btn.dataset.chartName || sym,
+            category: cat,
+            currency: curr,
+            basePrice: price,
+            prevClose: price,
+          });
+          saveState();
+          initSuggestions();
+        }
+        selectedSymbol = sym;
+        switchView("market");
+      });
+    });
+  };
+
+  bindRadarChartButtons(picksEl);
+  bindRadarChartButtons(listEl);
 }
 
 /* ---------- MA Touch Monitor + Adam Theory + Pivot Squeeze ---------- */
@@ -3162,18 +3273,18 @@ async function renderMonitorView() {
         <article class="panel monitor-card">
           <div class="monitor-card-head">
             <div>
-              <strong style="font-size:15px;">${asset.name}</strong>
-              <div class="mono" style="font-size:11px;color:var(--text-muted);">${asset.symbol} · ${asset.timeframe} K棒</div>
+              <strong style="font-size:15px;">${escapeHtml(asset.name)}</strong>
+              <div class="mono" style="font-size:11px;color:var(--text-muted);">${escapeHtml(asset.symbol)} · ${escapeHtml(asset.timeframe)} K棒</div>
             </div>
             <div class="segmented-control">
-              <button class="seg-btn ${side === "LONG" ? "active" : ""}" data-mon-dir="LONG" data-mon-sym="${asset.symbol}">做多</button>
-              <button class="seg-btn ${side === "SHORT" ? "active" : ""}" data-mon-dir="SHORT" data-mon-sym="${asset.symbol}">做空</button>
+              <button class="seg-btn ${side === "LONG" ? "active" : ""}" data-mon-dir="LONG" data-mon-sym="${escapeHtml(asset.symbol)}">做多</button>
+              <button class="seg-btn ${side === "SHORT" ? "active" : ""}" data-mon-dir="SHORT" data-mon-sym="${escapeHtml(asset.symbol)}">做空</button>
             </div>
           </div>
 
           <div class="monitor-price-row mono">
             <span class="monitor-price">${formatPrice(asset.price, asset.currency)}</span>
-            <span style="font-size:12px;color:var(--text-muted);">${maPeriod}MA: ${evalRes.maVal ? evalRes.maVal.toFixed(2) : "--"} (距 ${evalRes.distDisplay || "--"})</span>
+            <span style="font-size:12px;color:var(--text-muted);">${maPeriod}MA: ${evalRes.maVal ? evalRes.maVal.toFixed(2) : "--"} (距 ${escapeHtml(evalRes.distDisplay || "--")})</span>
           </div>
 
           <div class="monitor-state-box">
@@ -3181,7 +3292,7 @@ async function renderMonitorView() {
               ${lightBadgeHtml(evalRes.light, evalRes.label)}
               ${evalRes.stopA ? `<span class="mono" style="font-size:11.5px;color:#dc2626;">A版停損：${evalRes.stopA.toFixed(2)}</span>` : ""}
             </div>
-            <p class="monitor-state-desc">${evalRes.desc}</p>
+            <p class="monitor-state-desc">${escapeHtml(evalRes.desc)}</p>
           </div>
 
           <div class="monitor-chart-block">
@@ -3340,7 +3451,7 @@ function renderQuickSearchResults(query) {
     : allItems.slice(0, 12);
 
   if (!matched.length) {
-    container.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);font-size:13px;">找不到符合「${query}」的標的</div>`;
+    container.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);font-size:13px;">找不到符合「${escapeHtml(query)}」的標的</div>`;
     return;
   }
 
@@ -3354,15 +3465,15 @@ function renderQuickSearchResults(query) {
         <div class="search-result-item">
           <div style="min-width:0;">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <strong>${item.name}</strong>
-              <span class="mono" style="font-size:11.5px;color:var(--text-muted);">${item.symbol}</span>
-              <span class="badge" style="font-size:10px;">${catLabel}</span>
+              <strong>${escapeHtml(item.name)}</strong>
+              <span class="mono" style="font-size:11.5px;color:var(--text-muted);">${escapeHtml(item.symbol)}</span>
+              <span class="badge" style="font-size:10px;">${escapeHtml(catLabel)}</span>
             </div>
             <div class="mono" style="font-size:12px;color:var(--text-muted);margin-top:2px;">${formatPrice(price, curr)}</div>
           </div>
           <div style="display:flex;gap:6px;flex-shrink:0;">
-            <button type="button" class="btn btn-secondary btn-sm" data-qs-chart="${item.symbol}">看K線</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-qs-note="${item.symbol}">看筆記</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-qs-chart="${escapeHtml(item.symbol)}">看K線</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-qs-note="${escapeHtml(item.symbol)}">看筆記</button>
           </div>
         </div>`;
     })
@@ -3464,7 +3575,7 @@ function switchView(target, forcedSubTab = null) {
 function initSuggestions() {
   const dl = document.getElementById("symbol-suggestions");
   dl.innerHTML = state.assets
-    .map((a) => `<option value="${a.symbol}">${a.name} (${CATEGORY_META[a.category].label})</option>`)
+    .map((a) => `<option value="${escapeHtml(a.symbol)}">${escapeHtml(a.name)} (${escapeHtml(CATEGORY_META[a.category]?.label || a.category)})</option>`)
     .join("");
 }
 
@@ -3472,11 +3583,16 @@ function applySettingsToDOM() {
   document.body.dataset.theme = state.settings.theme;
   document.body.dataset.colorMode = state.settings.colorMode;
   document.body.dataset.simpleMode = state.settings.simpleMode ? "1" : "0";
+  document.body.dataset.largeText = state.settings.largeText ? "1" : "0";
   document.getElementById("color-mode-btn").textContent =
     state.settings.colorMode === "tw" ? "紅漲綠跌" : "綠漲紅跌";
   const simpleBtn = document.getElementById("simple-mode-btn");
   if (simpleBtn) {
     simpleBtn.textContent = state.settings.simpleMode ? "開啟（隱藏期貨）" : "關閉";
+  }
+  const largeTextBtn = document.getElementById("large-text-btn");
+  if (largeTextBtn) {
+    largeTextBtn.textContent = state.settings.largeText ? "開啟 (16px)" : "關閉";
   }
   document.getElementById("fx-rate-input").value = state.settings.fxRate;
   document.querySelectorAll("[data-currency]").forEach((btn) => {
@@ -3514,7 +3630,7 @@ function bindEvents() {
     if (tip) {
       e.preventDefault();
       e.stopPropagation();
-      showToast(tip.dataset.help || tip.title || "");
+      showToast(tip.dataset.help || tip.title || "", 5500);
     }
   });
 
@@ -3591,6 +3707,16 @@ function bindEvents() {
         switchView("trading", "market");
       }
       showToast(state.settings.simpleMode ? "已開啟簡潔模式（隱藏期貨進階功能）" : "已關閉簡潔模式");
+    });
+  }
+
+  const largeTextBtn = document.getElementById("large-text-btn");
+  if (largeTextBtn) {
+    largeTextBtn.addEventListener("click", () => {
+      state.settings.largeText = !state.settings.largeText;
+      saveState();
+      applySettingsToDOM();
+      showToast(state.settings.largeText ? "已開啟長輩大字體模式 (16px)" : "已恢復標準字體");
     });
   }
 
@@ -4053,10 +4179,11 @@ function bindEvents() {
   const runBtBtn = document.getElementById("run-backtest-btn");
   if (runBtBtn) runBtBtn.addEventListener("click", runBacktest);
 
-  ["bt-symbol", "bt-mode", "bt-direction", "bt-fee-pct", "bt-fast-ma", "bt-slow-ma", "bt-atr-mult", "bt-risk-pct"].forEach((id) => {
+  ["bt-symbol", "bt-mode", "bt-direction", "bt-dca-amount", "bt-fee-pct", "bt-fast-ma", "bt-slow-ma", "bt-atr-mult", "bt-risk-pct"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.addEventListener("change", runBacktest);
   });
+  syncBacktestControlVisibility();
 
   document.querySelectorAll("[data-radar-filter]").forEach((btn) => {
     btn.addEventListener("click", () => {
