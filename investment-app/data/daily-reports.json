@@ -1,9 +1,9 @@
 {
-  "updatedAt": "2027-01-02T02:02:29.157349+00:00",
+  "updatedAt": "2027-01-02T07:24:51.741694+00:00",
   "reports": [
     {
       "date": "2026-12-31",
-      "generatedAt": "2027-01-02T02:02:29.157349+00:00",
+      "generatedAt": "2027-01-02T07:24:51.741694+00:00",
       "summary": [
         "美股大盤格局偏保守（Risk-Off）：SPY 收 723.41 (-0.85%)、QQQ 收 662.52 (-1.06%)，VIX 恐慌指數報 17.69 (+5.17%)。",
         "盤面領漲權值／板塊：TSLA(+0.63%)、XLE(+0.11%)、GOOGL(-0.28%)。",
@@ -15,6 +15,16 @@
       "newsMode": "weekday",
       "importantNews": [
         {
+          "title": "輝達風波後新法上路　美限制中國取得AI晶片",
+          "source": "經濟日報",
+          "url": "https://news.google.com/rss/articles/CBMiWkFVX3lxTE44WkxGd1d1OHNHNktMNnNDdDdUMDdOakl4V0lGV0lwTG84QmV4c0pKeF9qeXFady12OVNTSVFEUTgyMDNBdDZwRDRBcjhrMkxlQ0dTb3FiR2NMd9IBX0FVX3lxTE84TDExMTJuZzJvU2VrUXRHazF5QldPdG9uY0N0TXZzVkU1OVJ3dG1pc2NLR0M0a2JGWGZaSm5KajkwZ0V6NVdjR3RiWDdkdUZxVWxyOFAwNXBSOF9LNHNj?oc=5",
+          "publishedDate": "2027-01-02",
+          "dayLabel": "今日 01/02",
+          "category": "美股科技",
+          "importance": "high",
+          "score": 15.49
+        },
+        {
           "title": "美債拉響5%警報！Fed 2027年恐升息3次 經濟學家：遲早會出事",
           "source": "鉅亨網",
           "url": "https://news.google.com/rss/articles/CBMiT0FVX3lxTFBKMWxSRGhGZU9STHdobzVzSlpyUDhvcjJOa1VTWkd3SmROZHNuX2xGV0dmY2pPcWJrVDdBTHpfV3JWTGhuRWJ5QXkzbEdLRHM?oc=5",
@@ -22,7 +32,7 @@
           "dayLabel": "昨日 01/01",
           "category": "總經央行",
           "importance": "high",
-          "score": 14.89
+          "score": 14.66
         },
         {
           "title": "Fed先升後降恐成2027年最大意外！花旗看6月起降息三次 高盛估11月啟動",
@@ -32,47 +42,37 @@
           "dayLabel": "昨日 01/01",
           "category": "總經央行",
           "importance": "high",
-          "score": 12.52
+          "score": 12.3
         },
         {
-          "title": "大摩：AI晶片融資規模2027年看增135%至3500億美元！高盛估超越資料中心融資",
-          "source": "鉅亨網",
-          "url": "https://news.google.com/rss/articles/CBMiT0FVX3lxTE5SZXJiNk9OblY3ZjhrUUJOcDBWbGdrcTUwTUxkeE9GMVgxaFhYZUJKckJzSEQxaTBnbWJKZDZxaTFWUTJFVUc1NnNvZV9pNDA?oc=5",
+          "title": "AI股大跌後還能買嗎？高盛喊台積電5,000元 4大外資揭2027年台股布局新方向- 日報",
+          "source": "工商時報",
+          "url": "https://news.google.com/rss/articles/CBMiX0FVX3lxTFBDeEZQTVR5VVh4TG5FalR6bUI3TlN5TXpwZ2tzTWdQWU8tQUs0LU9COV9zNFJMWXVNaXpqZWRMdGhxNjBIZVhZekE4S2RqRmFvRzNsRHNqVlhJR1JaVzJZ?oc=5",
+          "publishedDate": "2027-01-02",
+          "dayLabel": "今日 01/02",
+          "category": "台股晶片",
+          "importance": "high",
+          "score": 11.98
+        },
+        {
+          "title": "美以重啟空襲伊朗，股油債市下週恐迎震撼！布蘭特已飆破90美元、美債殖利率衝上5.21%，聯準會恐被迫再升息",
+          "source": "Yahoo新聞",
+          "url": "https://news.google.com/rss/articles/CBMi6wNBVV95cUxOUURFRm5QbU9jS0p2U0R0VFROWVlFZFRNMDIybmV6R29oeEZ0MVkyTzE3ZFhCcW1KV3pRWjNHZFV0T3RTdUlLczdNY1FSTkVYTER4QmFoSTg1R2JGZ3pfMFJPdGNKclJ2b0tBb2I5UFRjOHM3ZktjQ04xNHY1MENobGxGOWpQUWhPSVgzaVBsdGF6b2VKaUFGQzZPRjhleWZuMTQ0Z2h1allLWDJjcl9NV25KZk9Od3ZCSWlRdGlPRmd5ZzNudEIyVU94WFNIczZ0cVVNZzdQQkNIUnFXeDVsSW40NnRicFFYLUNZRTdVRTYweWQ3dTY4SXZIcWw2dExzUnZHSmVQdGdXYUJ1RlhSVmlnbXZvZWZFOXFEVnhpOEpxaGVydDJVQmdnV0FJMEt3cGNmZlFDN0JjMTdyd3VsS2FFWWpPUXZzVndSTEVSSTZ6bGlqd3ZTNmJfOFg5ZkZwdWg1Q25FS1h1N1k5VmVIS2VDajlWNTdTc0dyUkpmQkxRdmd0LV83Tm01YTdhRThFaUdyWE5WcWU0QlloSEx6Q1hrY2NncVZpR3Y2LUhwVEU3cmdYTDdBTjQwYXFBU2pXV2ZzVHhJMngweVA4NTRfa29GNEE3dnpBZTZmYUp4NUpOeExwcHZSYmpxVQ?oc=5",
           "publishedDate": "2027-01-02",
           "dayLabel": "今日 01/02",
           "category": "總經央行",
           "importance": "high",
-          "score": 11.96
+          "score": 11.93
         },
         {
-          "title": "2027年AI股怎麼選？晨星欽點12檔「估值偏低」名單 台積電、輝達全上榜",
-          "source": "Yahoo股市",
-          "url": "https://news.google.com/rss/articles/CBMizwJBVV95cUxPR2VweTNpMUpRVkpvWDNld29IMFdOeDBYelhkcHN3S1RqY1I4czJ6UFAxYkF4blU2Z253cUZKX2plNTV4ZXhHb2laWWJDc0pSRm1mSDBpcnJJZVV6QTcwX1pMLTM0a3Q4NkhFMkFpVUI1a3NDOWNUb0YzbVVhLVZTOGJUUURtd0s3VDdycU0zTUxzVTVNVmRkZFdNVHJlRWFSUjRZOUJURmdqWU40T3E2SEtQYUpGOE9ESjZiNVo0NUZqUjFaMGh4RHgyYXN1Nmh0OVdHd1Nra3hHYUdqNzVhUEZhSXptMnJTZVkwTEY3ZzRSS1JDRk13c1lCWkV1TEtzV1A1QkU5RWpBalNHUnVZSGpwMjBkcDF5WjZLcEFJbGxJeEVJSy0tVml0U0xBeEtvWC1oZVdzaDE1V25hSmZsMWpzTXZ6aXBsSm9qNXFBbw?oc=5",
-          "publishedDate": "2027-01-02",
-          "dayLabel": "今日 01/02",
-          "category": "美股科技",
-          "importance": "high",
-          "score": 11.87
-        },
-        {
-          "title": "聯準會升息至4.25% AI基建熱潮引發全球金融穩定疑慮",
-          "source": "Yahoo股市",
-          "url": "https://news.google.com/rss/articles/CBMi1AJBVV95cUxPUVVwYkJ2RHRGbEh5Vng2STcyUXlzRVhIZFdLcDlTOF90WDJvUlFpdWlHTy1jVjI3a19zQ0hDVUF3cHhBTjAxbmlyVVcxUjBwc1NyZ2xwYmkyR0o3QnFzeTNfUTYxYWt3YzJRU0lqZU1QMi1zWm5lSG9wd1hFYmlFSEtwVzRRajdZYThieWhzRXZMOVR6bHRzSDIxdFIyQTg1X3ZRaEVRLThCejliUFRQUl91WHVJOTdEdWlKd19xWEtVUGIybm9TSUZNTkN6R3hTdTZ1aThzZ2taZGVrUEZnVjdKeXBKaHpjVFNsMjQ3QjkyZ1FVWmIwdm44RlJneEh0d2pVMmtOdUZidVN4WUxSSDlURWlPek16eHdLcV9YSXJUNkY4NV85WUFsRXluOEJlYk5EWGZjTlVNN3EyNnJDdEMyWk9iaTFpOW9SQjRVbEcwOUVI?oc=5",
-          "publishedDate": "2027-01-02",
-          "dayLabel": "今日 01/02",
-          "category": "總經央行",
-          "importance": "high",
-          "score": 11.67
-        },
-        {
-          "title": "去年輸家能翻身嗎？2027年《巴隆》點名比特幣、黃金、長債與天然氣",
-          "source": "鉅亨網",
-          "url": "https://news.google.com/rss/articles/CBMiT0FVX3lxTE1td29VMEYyT3NPeVVhQU9hZktSWUhzNXByazNEZXdYTUY3OFlQZWZWSlhjLVo4TWlFRDNEVENKRFFSRWhjLVRqRUtRcFlnZEE?oc=5",
+          "title": "黃金、比特幣避險光環退燒 美元安全地位再受關注",
+          "source": "經濟日報",
+          "url": "https://news.google.com/rss/articles/CBMiWkFVX3lxTE5qTng5aGVjeFVscFdJa05ia0dEaENtblBOdnVwckd4akxFMlVFSGg0VC0xV0k2aXRlanJ1UnJSOHVabGNzOVRPWjNLbWRzTXhSNTZzRGEybFJuZ9IBX0FVX3lxTFA3YXRoLXdPUm9xc3lObFJfMEdHNFpRWGFIVVpuNFk0VkNQUlc3d2h2UnJPRTRxTDZwUmdOT25WLTRUbUVPcmZqeW1UdEtZNW5GdnFrTlhlbkVaUk03U3M4?oc=5",
           "publishedDate": "2027-01-02",
           "dayLabel": "今日 01/02",
           "category": "商品BTC",
           "importance": "high",
-          "score": 11.61
+          "score": 11.88
         }
       ],
       "weekendNews": [],
@@ -92,6 +92,14 @@
           "title": "美國 CPI 通膨數據視窗",
           "impact": "high",
           "sourceUrl": "https://www.bls.gov/schedule/news_release/cpi.htm"
+        },
+        {
+          "date": "2027-01-14",
+          "dayLabel": "01/14 (週四)",
+          "category": "財報",
+          "title": "台積電 ADR (TSM) 財報公布",
+          "impact": "high",
+          "sourceUrl": "https://finance.yahoo.com/quote/TSM"
         }
       ],
       "benchmarks": [
