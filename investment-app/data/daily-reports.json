@@ -1,9 +1,9 @@
 {
-  "updatedAt": "2027-01-01T22:44:20.348923+00:00",
+  "updatedAt": "2027-01-02T02:02:29.157349+00:00",
   "reports": [
     {
       "date": "2026-12-31",
-      "generatedAt": "2027-01-01T22:44:20.348923+00:00",
+      "generatedAt": "2027-01-02T02:02:29.157349+00:00",
       "summary": [
         "美股大盤格局偏保守（Risk-Off）：SPY 收 723.41 (-0.85%)、QQQ 收 662.52 (-1.06%)，VIX 恐慌指數報 17.69 (+5.17%)。",
         "盤面領漲權值／板塊：TSLA(+0.63%)、XLE(+0.11%)、GOOGL(-0.28%)。",
@@ -15,16 +15,6 @@
       "newsMode": "weekday",
       "importantNews": [
         {
-          "title": "交易員預期聯準會6月前升息3次 通膨風險升高",
-          "source": "鉅亨網",
-          "url": "https://news.google.com/rss/articles/CBMiT0FVX3lxTFBJOXdWeW5VR2ptMnh3elBGVjFiTEN2S2FYeVNTal9HS3BMa2dXV2gwTGl1UzZuWUxYeGt3NlotOFVLN3BHYUlxd0xNMkdtN00?oc=5",
-          "publishedDate": "2027-01-01",
-          "dayLabel": "昨日 01/01",
-          "category": "總經央行",
-          "importance": "high",
-          "score": 15.14
-        },
-        {
           "title": "美債拉響5%警報！Fed 2027年恐升息3次 經濟學家：遲早會出事",
           "source": "鉅亨網",
           "url": "https://news.google.com/rss/articles/CBMiT0FVX3lxTFBKMWxSRGhGZU9STHdobzVzSlpyUDhvcjJOa1VTWkd3SmROZHNuX2xGV0dmY2pPcWJrVDdBTHpfV3JWTGhuRWJ5QXkzbEdLRHM?oc=5",
@@ -32,7 +22,7 @@
           "dayLabel": "昨日 01/01",
           "category": "總經央行",
           "importance": "high",
-          "score": 15.03
+          "score": 14.89
         },
         {
           "title": "Fed先升後降恐成2027年最大意外！花旗看6月起降息三次 高盛估11月啟動",
@@ -42,40 +32,68 @@
           "dayLabel": "昨日 01/01",
           "category": "總經央行",
           "importance": "high",
-          "score": 12.66
+          "score": 12.52
         },
         {
-          "title": "美伊衝突、AI網絡攻擊與中美科技博弈構成2027年美股三大風險，美聯儲降息空間或受限",
+          "title": "大摩：AI晶片融資規模2027年看增135%至3500億美元！高盛估超越資料中心融資",
           "source": "鉅亨網",
-          "url": "https://news.google.com/rss/articles/CBMiT0FVX3lxTE9qQ1JBU0UyT293ZElTUG9aLVBYNUhDMDBMVEZybUhVbFZ1M2s4R2wzR09VOFlqc3FTazVseEpJWDJoVWM0cHpZSV85SnRXbmc?oc=5",
-          "publishedDate": "2027-01-01",
-          "dayLabel": "昨日 01/01",
-          "category": "美股科技",
-          "importance": "high",
-          "score": 12.06
-        },
-        {
-          "title": "聯準會升息至4.25% AI基建熱潮引發全球金融穩定疑慮 - 商傳媒",
-          "source": "商傳媒 - SUN MEDIA",
-          "url": "https://news.google.com/rss/articles/CBMi3wJBVV95cUxQQ28zWU9aVWFDemlDZWtUNGhhc3RxcFM5QkF1ZUNKOEZ1WjY2WnpQa1RXOXRSUXlOSjJySWpHUDlvNGNoLXNFRmVoZDBiYVpBUjF1bnVDc1dtX3BaSjgtRENyaUFzUmxUcGwyMjZTdzl5ZWxtXzQ2VGtKWVRodEdmUnFKQ2x3ZWVlYVA3ZnE2bU1TVHhnNFpDa1Z3WHgxcUxyVWRnR0Y5QnJiUXhrLUxoZzJSaTg4TmNSUDRRM081c3o0NURBbTVvUGpQTmM3R3VXMktVaVhDNFZoZ25Fc2pKSmxZZ0N0OG14S2haZ0dLcE1sN3R6YVNxMDNqOWc2WjBSUG5qc3BVMlhvZkpQQzdYZTNva05pdDJuNk9SY05ydWFyVmVEU1ZhcEhsU3VrcW1QenZPWDZ0SC0tRC00MzUyaGVIVE5SaUg2aC1Fb296TlBRVE44ZHVLbmxORlNOaEU?oc=5",
+          "url": "https://news.google.com/rss/articles/CBMiT0FVX3lxTE5SZXJiNk9OblY3ZjhrUUJOcDBWbGdrcTUwTUxkeE9GMVgxaFhYZUJKckJzSEQxaTBnbWJKZDZxaTFWUTJFVUc1NnNvZV9pNDA?oc=5",
           "publishedDate": "2027-01-02",
           "dayLabel": "今日 01/02",
           "category": "總經央行",
           "importance": "high",
-          "score": 11.81
+          "score": 11.96
         },
         {
-          "title": "韓媒：AI基板成新戰場輝達布局韓日台3大供應商",
-          "source": "中央社 CNA",
-          "url": "https://news.google.com/rss/articles/CBMiXkFVX3lxTE5LcDZVT3RKZ281WTgxOHJrR2ZuTVR1MW5DZnlkNzZpQmRQLUs4bnlPX21LaUhxc2FZQlNQdHJfX1U1RlROS1plRlpmSDdnS3A1TUN0a2MzVi1QQ3gwVGc?oc=5",
-          "publishedDate": "2027-01-01",
-          "dayLabel": "昨日 01/01",
+          "title": "2027年AI股怎麼選？晨星欽點12檔「估值偏低」名單 台積電、輝達全上榜",
+          "source": "Yahoo股市",
+          "url": "https://news.google.com/rss/articles/CBMizwJBVV95cUxPR2VweTNpMUpRVkpvWDNld29IMFdOeDBYelhkcHN3S1RqY1I4czJ6UFAxYkF4blU2Z253cUZKX2plNTV4ZXhHb2laWWJDc0pSRm1mSDBpcnJJZVV6QTcwX1pMLTM0a3Q4NkhFMkFpVUI1a3NDOWNUb0YzbVVhLVZTOGJUUURtd0s3VDdycU0zTUxzVTVNVmRkZFdNVHJlRWFSUjRZOUJURmdqWU40T3E2SEtQYUpGOE9ESjZiNVo0NUZqUjFaMGh4RHgyYXN1Nmh0OVdHd1Nra3hHYUdqNzVhUEZhSXptMnJTZVkwTEY3ZzRSS1JDRk13c1lCWkV1TEtzV1A1QkU5RWpBalNHUnVZSGpwMjBkcDF5WjZLcEFJbGxJeEVJSy0tVml0U0xBeEtvWC1oZVdzaDE1V25hSmZsMWpzTXZ6aXBsSm9qNXFBbw?oc=5",
+          "publishedDate": "2027-01-02",
+          "dayLabel": "今日 01/02",
           "category": "美股科技",
           "importance": "high",
-          "score": 11.81
+          "score": 11.87
+        },
+        {
+          "title": "聯準會升息至4.25% AI基建熱潮引發全球金融穩定疑慮",
+          "source": "Yahoo股市",
+          "url": "https://news.google.com/rss/articles/CBMi1AJBVV95cUxPUVVwYkJ2RHRGbEh5Vng2STcyUXlzRVhIZFdLcDlTOF90WDJvUlFpdWlHTy1jVjI3a19zQ0hDVUF3cHhBTjAxbmlyVVcxUjBwc1NyZ2xwYmkyR0o3QnFzeTNfUTYxYWt3YzJRU0lqZU1QMi1zWm5lSG9wd1hFYmlFSEtwVzRRajdZYThieWhzRXZMOVR6bHRzSDIxdFIyQTg1X3ZRaEVRLThCejliUFRQUl91WHVJOTdEdWlKd19xWEtVUGIybm9TSUZNTkN6R3hTdTZ1aThzZ2taZGVrUEZnVjdKeXBKaHpjVFNsMjQ3QjkyZ1FVWmIwdm44RlJneEh0d2pVMmtOdUZidVN4WUxSSDlURWlPek16eHdLcV9YSXJUNkY4NV85WUFsRXluOEJlYk5EWGZjTlVNN3EyNnJDdEMyWk9iaTFpOW9SQjRVbEcwOUVI?oc=5",
+          "publishedDate": "2027-01-02",
+          "dayLabel": "今日 01/02",
+          "category": "總經央行",
+          "importance": "high",
+          "score": 11.67
+        },
+        {
+          "title": "去年輸家能翻身嗎？2027年《巴隆》點名比特幣、黃金、長債與天然氣",
+          "source": "鉅亨網",
+          "url": "https://news.google.com/rss/articles/CBMiT0FVX3lxTE1td29VMEYyT3NPeVVhQU9hZktSWUhzNXByazNEZXdYTUY3OFlQZWZWSlhjLVo4TWlFRDNEVENKRFFSRWhjLVRqRUtRcFlnZEE?oc=5",
+          "publishedDate": "2027-01-02",
+          "dayLabel": "今日 01/02",
+          "category": "商品BTC",
+          "importance": "high",
+          "score": 11.61
         }
       ],
       "weekendNews": [],
+      "upcomingEvents": [
+        {
+          "date": "2027-01-06",
+          "dayLabel": "01/06 (週三)",
+          "category": "總經",
+          "title": "FOMC 聯準會利率決議",
+          "impact": "high",
+          "sourceUrl": "https://news.google.com/rss/articles/CBMisgFBVV95cUxNWm0ybl9mQWJYa0NlSVIzZlN1d3p5OXBhZFlrbFQ0VG50UHQ5dHNmbUYtU0d3MW80X1dMeF9iYnpMRGd5VkZQel9ZNmRIckdYbm8zd3dyWjN1bHE2cXU0YUdjLXZYUEZVaXpvUmN0czluaFlneEpLMWJ5WUhfbXl6ejBHNEMxZmppcmxTWWVpTkVRVmZMX20tVThjcDN0WTBFTTdrVzVWakNka0R1WTJraFp3?oc=5"
+        },
+        {
+          "date": "2027-01-13",
+          "dayLabel": "01/13 (週三)",
+          "category": "總經",
+          "title": "美國 CPI 通膨數據視窗",
+          "impact": "high",
+          "sourceUrl": "https://www.bls.gov/schedule/news_release/cpi.htm"
+        }
+      ],
       "benchmarks": [
         {
           "symbol": "SPY",
@@ -700,8 +718,10 @@
           "long": 1137376,
           "short": 198185,
           "net": 939191,
+          "changeNet": 39506,
           "secondaryGroup": "槓桿基金 (Leveraged)",
           "secondaryNet": -435924,
+          "secondaryChangeNet": -59741,
           "sourceName": "CFTC COT 官方報告",
           "sourceUrl": "https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm"
         },
@@ -712,8 +732,10 @@
           "long": 107941,
           "short": 32558,
           "net": 75383,
+          "changeNet": 970,
           "secondaryGroup": "槓桿基金 (Leveraged)",
           "secondaryNet": -14115,
+          "secondaryChangeNet": -338,
           "sourceName": "CFTC COT 官方報告",
           "sourceUrl": "https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm"
         },
@@ -724,8 +746,10 @@
           "long": 106334,
           "short": 32568,
           "net": 73766,
+          "changeNet": 965,
           "secondaryGroup": "槓桿基金 (Leveraged)",
           "secondaryNet": -9491,
+          "secondaryChangeNet": 466,
           "sourceName": "CFTC COT 官方報告",
           "sourceUrl": "https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm"
         },
@@ -736,8 +760,10 @@
           "long": 4250,
           "short": 3012,
           "net": 1238,
+          "changeNet": -648,
           "secondaryGroup": "槓桿基金 (Leveraged)",
           "secondaryNet": -4845,
+          "secondaryChangeNet": 428,
           "sourceName": "CFTC COT 官方報告",
           "sourceUrl": "https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm"
         },
@@ -748,8 +774,10 @@
           "long": 15471,
           "short": 19298,
           "net": -3827,
+          "changeNet": -730,
           "secondaryGroup": "",
           "secondaryNet": null,
+          "secondaryChangeNet": null,
           "sourceName": "CFTC COT 官方報告",
           "sourceUrl": "https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm"
         },
@@ -760,8 +788,10 @@
           "long": 127759,
           "short": 23286,
           "net": 104473,
+          "changeNet": -1178,
           "secondaryGroup": "",
           "secondaryNet": null,
+          "secondaryChangeNet": null,
           "sourceName": "CFTC COT 官方報告",
           "sourceUrl": "https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm"
         }
