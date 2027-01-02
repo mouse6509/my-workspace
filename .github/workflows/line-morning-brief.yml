@@ -19,8 +19,10 @@ jobs:
       - name: Install Python dependencies
         run: python3 -m pip install --quiet yfinance
 
-      - name: Fetch latest market quotes
-        run: python3 investment-app/scripts/update_market_data.py
+      - name: Fetch latest market quotes & MA Pivot data
+        run: |
+          python3 investment-app/scripts/update_market_data.py
+          python3 investment-app/scripts/generate_ma_monitor.py
 
       - name: Generate latest US whale & daily brief
         run: python3 investment-app/scripts/generate_daily_report.py

@@ -1,0 +1,20 @@
+{
+  "name": "InvestFlow 個人投資工作站",
+  "short_name": "InvestFlow",
+  "description": "個人投資情報、持股追蹤、技術分析與風控工作站",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f6f5f1",
+  "theme_color": "#18181b",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

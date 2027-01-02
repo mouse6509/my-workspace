@@ -556,6 +556,24 @@ input:focus, select:focus, textarea:focus {
   border-bottom: 0;
 }
 
+.data-table th:first-child,
+.data-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--surface);
+  box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.08);
+}
+
+.data-table th:first-child {
+  z-index: 3;
+}
+
+body[data-theme="dark"] .data-table th:first-child,
+body[data-theme="dark"] .data-table td:first-child {
+  box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.35);
+}
+
 .data-table .num {
   text-align: right;
 }
@@ -1428,7 +1446,8 @@ body[data-theme="dark"] .light-red { color: #f87171; }
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: 240px;
+  width: 268px;
+  max-width: calc(100vw - 24px);
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
@@ -1551,6 +1570,290 @@ body[data-theme="dark"] .light-red { color: #f87171; }
   padding-top: 14px;
 }
 
+/* Watchlist / Holdings Quick Strip on Today's Brief */
+.my-strip-scroll {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+
+.my-strip-scroll::-webkit-scrollbar {
+  height: 5px;
+}
+
+.my-strip-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.my-strip-card {
+  flex: 0 0 188px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
+}
+
+.my-strip-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.target-hit-buy {
+  border-color: #16a34a !important;
+  background: rgba(22, 163, 74, 0.08) !important;
+}
+
+.target-hit-sell {
+  border-color: #d97706 !important;
+  background: rgba(217, 119, 6, 0.09) !important;
+}
+
+body[data-theme="dark"] .target-hit-buy {
+  border-color: #4ade80 !important;
+  background: rgba(74, 222, 128, 0.12) !important;
+}
+
+body[data-theme="dark"] .target-hit-sell {
+  border-color: #fbbf24 !important;
+  background: rgba(251, 191, 36, 0.12) !important;
+}
+
+/* Upcoming Macro & Earnings Events */
+.events-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.event-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.event-impact-high {
+  border-left: 3px solid #d97706;
+  background: rgba(217, 119, 6, 0.08);
+}
+
+body[data-theme="dark"] .event-impact-high {
+  border-left-color: #fbbf24;
+  background: rgba(251, 191, 36, 0.1);
+}
+
+/* Spotlight Quick Search Modal */
+.search-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(15, 18, 24, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 72px 16px 24px;
+}
+
+.search-modal-backdrop[hidden] {
+  display: none;
+}
+
+.search-modal {
+  width: 100%;
+  max-width: 520px;
+  max-height: 76vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+.search-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.search-input-wrap input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  padding: 4px 2px;
+  font-size: 15px;
+}
+
+.search-input-wrap input:focus {
+  border-color: transparent;
+}
+
+.search-result-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.12s ease;
+}
+
+.search-result-item:last-child {
+  border-bottom: 0;
+}
+
+.search-result-item:hover {
+  background: var(--surface-alt);
+}
+
+/* Floating Toast Notification */
+.toast-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translate(-50%, 16px);
+  z-index: 120;
+  background: var(--text);
+  color: var(--surface);
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--shadow-md);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  max-width: calc(100vw - 32px);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toast-banner.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+/* Cross-Device Sync Code Box inside Settings Popover */
+.sync-code-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sync-code-box .btn {
+  flex: 1;
+}
+
+/* Jargon Plain-Language Help Tooltip Button */
+.help-tip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0;
+  margin-left: 4px;
+  cursor: pointer;
+  vertical-align: middle;
+  transition: all 0.15s ease;
+}
+
+.help-tip:hover,
+.help-tip:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+  outline: none;
+}
+
+/* Simple Mode Visibility */
+.simple-mode-hidden {
+  transition: opacity 0.15s ease;
+}
+
+body[data-simple-mode="1"] .advanced-only,
+body[data-simple-mode="1"] .simple-mode-hidden {
+  display: none !important;
+}
+
+/* CFTC Week-over-Week Change Pill */
+.wow-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  margin-left: 6px;
+  white-space: nowrap;
+}
+
+.wow-badge.up {
+  background: var(--up-soft);
+  color: var(--up);
+  border-color: transparent;
+}
+
+.wow-badge.down {
+  background: var(--down-soft);
+  color: var(--down);
+  border-color: transparent;
+}
+
+/* DCA 4-Card Summary Grid */
+.dca-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
 /* App-Like Mobile Bottom Navigation Bar */
 .bottom-nav {
   display: none;
@@ -1558,6 +1861,7 @@ body[data-theme="dark"] .light-red { color: #f87171; }
 
 @media (max-width: 1024px) {
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dca-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .portfolio-grid { grid-template-columns: 1fr; }
   .market-layout { grid-template-columns: 1fr; }
   .watchlist-layout { grid-template-columns: 1fr; }
@@ -1571,6 +1875,14 @@ body[data-theme="dark"] .light-red { color: #f87171; }
 }
 
 @media (max-width: 768px) {
+  /* Prevent iOS Safari auto-zoom on form controls */
+  input,
+  select,
+  textarea,
+  .inline-price-input {
+    font-size: 16px !important;
+  }
+
   .desktop-nav {
     display: none;
   }
@@ -1587,6 +1899,14 @@ body[data-theme="dark"] .light-red { color: #f87171; }
 
   .main-content {
     padding: 12px 12px calc(82px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .toast-banner {
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .search-modal-backdrop {
+    padding: 20px 12px 16px;
   }
 
   .bottom-nav {
@@ -1642,6 +1962,7 @@ body[data-theme="dark"] .light-red { color: #f87171; }
 
 @media (max-width: 640px) {
   .kpi-grid { grid-template-columns: 1fr; }
+  .dca-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .form-row, .form-row.three-col { grid-template-columns: 1fr; }
   .allocation-body { justify-content: center; }
   .canvas-container { height: 265px; }
@@ -1658,6 +1979,7 @@ body[data-theme="dark"] .light-red { color: #f87171; }
   .bt-controls { grid-template-columns: 1fr; }
   .radar-summary-grid { grid-template-columns: 1fr; }
   .radar-picks-grid { grid-template-columns: 1fr; }
+  .my-strip-card { flex: 0 0 168px; }
   .collapsible-summary { padding: 13px 14px; }
   .collapsible-body { padding: 12px 14px 14px; }
   .panel { padding: 14px 14px; }

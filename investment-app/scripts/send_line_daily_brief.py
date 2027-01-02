@@ -29,6 +29,10 @@ REPORT_PATHS = [
     BASE_DIR / "data" / "daily-reports.json",
 ]
 MARKET_PATH = BASE_DIR / "public" / "market-data.json"
+MA_MONITOR_PATHS = [
+    BASE_DIR / "public" / "ma-monitor.json",
+    BASE_DIR / "data" / "ma-monitor.json",
+]
 SITE_URL = "https://mouse6509.github.io/my-workspace/"
 
 
@@ -46,7 +50,12 @@ def fmt_pct(val):
     return f"{sign}{val:.2f}%"
 
 
-def build_message(report: dict, market: dict | None, now_tw: datetime) -> str:
+def build_message(
+    report: dict,
+    market: dict | None,
+    now_tw: datetime,
+    ma_monitor: dict | None = None,
+) -> str:
     date_str = report.get("date", "")
     is_monday = now_tw.weekday() == 0
     header_suffix = " (週一含週末新聞)" if is_monday else ""
@@ -63,7 +72,7 @@ def build_message(report: dict, market: dict | None, now_tw: datetime) -> str:
             lines.append(f"• {b}")
         lines.append("")
 
-    # 2. Key quotes snapshot (US ETFs, Index Futures, BTC, Gold/Silver/Oil)
+    # 2. Key quotes snapshot (US ETFs, Index Futures, TW/FX, BTC, Gold/Silver/Oil)
     bmap = {b["symbol"]: b for b in (report.get("benchmarks") or [])}
     m_assets = (market or {}).get("assets", {})
 
@@ -92,9 +101,61 @@ def build_message(report: dict, market: dict | None, now_tw: datetime) -> str:
     if fut_str:
         lines.append("指數：" + fut_str)
 
+    tw_parts = []
+    for sym, label in [("0050.TW", "0050"), ("2330.TW", "2330"), ("TWD=X", "匯率")]:
+        a = m_assets.get(sym)
+        if a and a.get("price") is not None:
+            price = a["price"]
+            prev = a.get("prevClose")
+            chg = ((price - prev) / prev * 100.0) if prev else None
+            p_str = f"{price:,.0f}" if price >= 1000 else f"{price:.2f}"
+            tw_parts.append(f"{label} {p_str} ({fmt_pct(chg)})")
+    if "TWD=X" not in m_assets and market and market.get("fxRateUsdTwd"):
+        tw_parts.append(f"匯率 {float(market['fxRateUsdTwd']):.2f}")
+    if tw_parts:
+        lines.append("台股：" + "｜".join(tw_parts))
+
     alt_str = format_group([("BTC-USD", "BTC"), ("GC=F", "金"), ("SI=F", "銀"), ("CL=F", "油")])
     if alt_str:
         lines.append("商品：" + alt_str)
+
+    # 2b. Pivot Squeeze alert for NQ / ES from ma-monitor.json
+    ma_assets = {
+        a.get("symbol"): a
+        for a in ((ma_monitor or {}).get("assets") or [])
+        if isinstance(a, dict)
+    }
+    squeezed_labels = []
+    for sym, short_label in [("NQ=F", "NQ"), ("ES=F", "ES")]:
+        item = ma_assets.get(sym)
+        if item and isinstance(item.get("pivot"), dict) and item["pivot"].get("squeezed") is True:
+            squeezed_labels.append(short_label)
+    if squeezed_labels:
+        lines.append(f"🔥 Pivot收縮預警：{' / '.join(squeezed_labels)}（今日易出大行情）")
+
+    # 2c. Upcoming high-impact financial events (within 3 days, or 7 days on Mondays)
+    upcoming_events = report.get("upcomingEvents") or []
+    lookahead_days = 7 if is_monday else 3
+    today_date = now_tw.date()
+    alert_events = []
+    for ev in upcoming_events:
+        if ev.get("impact") != "high":
+            continue
+        ev_date_str = ev.get("date") or ""
+        try:
+            ev_date = datetime.strptime(ev_date_str, "%Y-%m-%d").date()
+        except Exception:
+            continue
+        delta_days = (ev_date - today_date).days
+        if 0 <= delta_days <= lookahead_days:
+            alert_events.append(ev)
+    if alert_events:
+        lines.append("")
+        lines.append("【📅 近期大事預警】")
+        for ev in alert_events[:2]:
+            day_label = ev.get("dayLabel") or ev.get("date", "")
+            cat = ev.get("category") or "事件"
+            lines.append(f"• {day_label} [{cat}] {ev['title']}")
 
     # 3. Important financial news (Mon: Sat/Sun weekend recap; Tue-Fri: latest daily important news)
     news_items = report.get("importantNews") or report.get("weekendNews") or []
@@ -178,7 +239,8 @@ def main():
 
     report = archive["reports"][0]
     market = load_json_first([MARKET_PATH])
-    message = build_message(report, market, now_tw)
+    ma_monitor = load_json_first(MA_MONITOR_PATHS)
+    message = build_message(report, market, now_tw, ma_monitor=ma_monitor)
 
     if dry_run:
         print("--- LINE MESSAGE PREVIEW ---")

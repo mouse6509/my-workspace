@@ -89,12 +89,31 @@ def df_to_bars(df, limit=150):
     return bars
 
 
-def calc_pivot_squeeze(daily_bars):
+def calc_pivot_squeeze(daily_bars, latest_5m_ts=None):
     """
     Compute classic daily Pivot Points (P, R1, S1, R2, S2) from the prior completed trading day,
     and check Pivot Channel Squeeze: today's (R1 - S1) < yesterday's AND < 2 days ago.
+    Skips an unclosed intraday daily bar if daily_bars[-1] belongs to today's ongoing session.
     """
-    if len(daily_bars) < 4:
+    if not daily_bars or len(daily_bars) < 3:
+        return None
+
+    completed = list(daily_bars)
+    if len(completed) >= 4:
+        now_utc = datetime.now(timezone.utc)
+        last_t = completed[-1]["t"]
+        last_utc_date = datetime.fromtimestamp(last_t, tz=timezone.utc).date()
+        is_today_utc = last_utc_date >= now_utc.date()
+        is_active_intraday = (
+            latest_5m_ts is not None
+            and latest_5m_ts >= last_t
+            and (now_utc.timestamp() - last_t) < 24 * 3600
+            and (now_utc.timestamp() - latest_5m_ts) < 2 * 3600
+        )
+        if is_today_utc or is_active_intraday:
+            completed = completed[:-1]
+
+    if len(completed) < 3:
         return None
 
     def pivot_from_bar(b):
@@ -112,10 +131,10 @@ def calc_pivot_squeeze(daily_bars):
             "width": round(r1 - s1, 2),
         }
 
-    # Use last 3 daily bars to compute today's, yesterday's, and 2-days-ago pivot channels
-    today_pv = pivot_from_bar(daily_bars[-1])
-    prev1_pv = pivot_from_bar(daily_bars[-2])
-    prev2_pv = pivot_from_bar(daily_bars[-3])
+    # Use last 3 completed daily bars to compute today's, yesterday's, and 2-days-ago pivot channels
+    today_pv = pivot_from_bar(completed[-1])
+    prev1_pv = pivot_from_bar(completed[-2])
+    prev2_pv = pivot_from_bar(completed[-3])
 
     squeezed = (today_pv["width"] < prev1_pv["width"]) and (today_pv["width"] < prev2_pv["width"])
     return {
@@ -143,7 +162,8 @@ def main():
 
             df_1d = tk.history(period="1mo", interval="1d", auto_adjust=False)
             daily_bars = df_to_bars(df_1d, limit=25)
-            pivot = calc_pivot_squeeze(daily_bars)
+            latest_5m_ts = bars_5m[-1]["t"] if bars_5m else None
+            pivot = calc_pivot_squeeze(daily_bars, latest_5m_ts=latest_5m_ts)
 
             price = bars_5m[-1]["c"] if bars_5m else (daily_bars[-1]["c"] if daily_bars else None)
             results.append({

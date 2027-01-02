@@ -126,6 +126,9 @@ function createDefaultState() {
       colorMode: "tw",
       displayCurrency: "TWD",
       fxRate: 32.5,
+      simpleMode: false,
+      riskCapital: null,
+      riskCapitalTwd: null,
     },
     assets: JSON.parse(JSON.stringify(DEFAULT_ASSETS)),
     transactions: [],
@@ -215,7 +218,12 @@ function loadState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createDefaultState();
     const parsed = JSON.parse(raw);
-    const merged = { ...createDefaultState(), ...parsed };
+    const def = createDefaultState();
+    const merged = {
+      ...def,
+      ...parsed,
+      settings: { ...def.settings, ...(parsed.settings || {}) },
+    };
     let mutated = false;
     if (!parsed.holdingsClearedV2) {
       merged.transactions = [];
@@ -250,6 +258,95 @@ function saveState() {
 }
 
 /* ---------- Helpers ---------- */
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById("toast-banner");
+  if (!el || !msg) return;
+  el.textContent = msg;
+  el.classList.add("show");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.classList.remove("show");
+  }, 2800);
+}
+
+async function copyTextToClipboard(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // fallback below
+    }
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function utf8ToBase64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+function base64ToUtf8(b64) {
+  const binary = atob(b64.trim());
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+function getTargetStatus(price, targetBuy, targetSell) {
+  const tb = parseFloat(targetBuy);
+  const ts = parseFloat(targetSell);
+  const hasBuy = !Number.isNaN(tb) && tb > 0 && price > 0;
+  const hasSell = !Number.isNaN(ts) && ts > 0 && price > 0;
+  const hitBuy = hasBuy && price <= tb;
+  const hitSell = hasSell && price >= ts;
+  const buyDiffPct = hasBuy ? ((tb - price) / price) * 100 : null;
+  const sellDiffPct = hasSell ? ((ts - price) / price) * 100 : null;
+
+  let cardClass = "";
+  let badgeHtml = "";
+  if (hitBuy) {
+    cardClass = "target-hit-buy";
+    badgeHtml = `<span class="light-badge light-green">🟢 已達買入價</span>`;
+  } else if (hitSell) {
+    cardClass = "target-hit-sell";
+    badgeHtml = `<span class="light-badge light-yellow">🟡 已達停利價</span>`;
+  }
+
+  const parts = [];
+  if (hasBuy && !hitBuy) {
+    parts.push(`距買價 ${buyDiffPct >= 0 ? "+" : ""}${buyDiffPct.toFixed(1)}%`);
+  }
+  if (hasSell && !hitSell) {
+    parts.push(`距停利 ${sellDiffPct >= 0 ? "+" : ""}${sellDiffPct.toFixed(1)}%`);
+  }
+
+  return {
+    cardClass,
+    badgeHtml,
+    distText: parts.join(" · "),
+    hitBuy,
+    hitSell,
+    hasTarget: hasBuy || hasSell,
+  };
+}
+
 function getAsset(symbol) {
   return state.assets.find((a) => a.symbol === symbol);
 }
@@ -517,6 +614,7 @@ function renderHoldingsTable(holdings, dispCurr) {
         saveState();
         renderPortfolio();
         renderMarketSidebar();
+        renderBriefMyStrip();
       }
     });
   });
@@ -569,9 +667,12 @@ function renderTransactionsTable() {
 
   tbody.querySelectorAll("[data-del-tx]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (!confirm("確定要刪除這筆交易紀錄嗎？")) return;
       state.transactions = state.transactions.filter((t) => t.id !== btn.dataset.delTx);
       saveState();
       renderPortfolio();
+      renderBriefMyStrip();
+      showToast("已刪除交易紀錄");
     });
   });
 }
@@ -748,8 +849,10 @@ async function syncAllQuotes() {
       }
       if (anyLive) {
         saveState();
+        renderBriefMyStrip();
         if (currentView === "portfolio") renderPortfolio();
         if (currentView === "market") renderMarketView();
+        if (currentView === "watchlist") renderWatchlist();
       } else {
         setLiveStatus(false);
       }
@@ -772,13 +875,19 @@ async function syncAllQuotes() {
       if (updated > 0) {
         setLiveStatus(true, "即時連線數據");
         saveState();
+        renderBriefMyStrip();
         if (currentView === "portfolio") renderPortfolio();
         if (currentView === "market") renderMarketView();
+        if (currentView === "watchlist") renderWatchlist();
       } else if (!anyLive) {
         setLiveStatus(false);
+      } else {
+        renderBriefMyStrip();
       }
     } else if (!anyLive) {
       setLiveStatus(false);
+    } else {
+      renderBriefMyStrip();
     }
   } catch {
     setLiveStatus(false);
@@ -875,6 +984,9 @@ function renderMarketSidebar() {
     btn.addEventListener("click", () => {
       selectedSymbol = btn.dataset.selectSym;
       renderMarketView();
+      if (window.innerWidth <= 1024) {
+        document.querySelector(".chart-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
     });
   });
 }
@@ -1339,6 +1451,93 @@ function ensureInWatchlist(symbol) {
   saveState();
 }
 
+function renderBriefMyStrip() {
+  const panel = document.getElementById("brief-my-strip-panel");
+  const container = document.getElementById("brief-my-strip");
+  const countEl = document.getElementById("brief-my-strip-count");
+  if (!panel || !container) return;
+
+  const holdings = computeHoldings();
+  const heldSet = new Set(holdings.map((h) => h.symbol));
+  const wlMap = new Map(state.watchlist.map((w) => [w.symbol, w]));
+
+  const combined = [];
+  const seen = new Set();
+  for (const h of holdings) {
+    if (seen.has(h.symbol)) continue;
+    seen.add(h.symbol);
+    const wl = wlMap.get(h.symbol);
+    combined.push({
+      symbol: h.symbol,
+      name: wl?.name || h.name,
+      category: h.category,
+      isHeld: true,
+      targetBuy: wl?.targetBuy ?? "",
+      targetSell: wl?.targetSell ?? "",
+    });
+  }
+  for (const w of state.watchlist) {
+    if (seen.has(w.symbol)) continue;
+    seen.add(w.symbol);
+    combined.push({
+      symbol: w.symbol,
+      name: w.name,
+      category: w.category,
+      isHeld: heldSet.has(w.symbol),
+      targetBuy: w.targetBuy ?? "",
+      targetSell: w.targetSell ?? "",
+    });
+  }
+
+  if (!combined.length) {
+    panel.style.display = "none";
+    container.innerHTML = "";
+    return;
+  }
+
+  panel.style.display = "block";
+  if (countEl) countEl.textContent = `${combined.length} 檔`;
+
+  container.innerHTML = combined
+    .map((item) => {
+      const asset = getAsset(item.symbol);
+      const price = getEffectivePrice(item.symbol);
+      const curr = getAssetCurrency(item.symbol, item.category);
+      const prevClose = asset?.prevClose ?? price;
+      const chgPct = prevClose > 0 ? ((price - prevClose) / prevClose) * 100 : 0;
+      const ts = getTargetStatus(price, item.targetBuy, item.targetSell);
+
+      return `
+        <button type="button" class="my-strip-card ${ts.cardClass}" data-strip-sym="${item.symbol}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;">
+            <strong style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.name}</strong>
+            ${item.isHeld ? `<span class="badge badge-buy" style="font-size:10px;padding:1px 6px;">持股</span>` : ""}
+          </div>
+          <div class="mono" style="font-size:11px;color:var(--text-muted);">${item.symbol}</div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;width:100%;margin-top:4px;">
+            <span class="mono" style="font-weight:700;font-size:14px;">${formatPrice(price, curr)}</span>
+            <span class="mono ${pnlClass(chgPct)}" style="font-size:11.5px;font-weight:600;">${formatPct(chgPct)}</span>
+          </div>
+          ${
+            ts.badgeHtml || ts.distText
+              ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;">
+                  ${ts.badgeHtml}
+                  ${ts.distText ? `<span class="mono" style="font-size:10.5px;color:var(--text-muted);">${ts.distText}</span>` : ""}
+                </div>`
+              : ""
+          }
+        </button>`;
+    })
+    .join("");
+
+  container.querySelectorAll("[data-strip-sym]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedSymbol = btn.dataset.stripSym;
+      switchView("market");
+    });
+  });
+}
+
 function renderWatchlist() {
   const container = document.getElementById("watchlist-items");
   const filtered = state.watchlist.filter(
@@ -1352,8 +1551,9 @@ function renderWatchlist() {
       .map((w) => {
         const price = getEffectivePrice(w.symbol);
         const curr = getAssetCurrency(w.symbol, w.category);
+        const ts = getTargetStatus(price, w.targetBuy, w.targetSell);
         return `
-          <div class="wl-card ${w.symbol === selectedWatchlistSymbol ? "active" : ""}" data-wl-sym="${w.symbol}">
+          <div class="wl-card ${w.symbol === selectedWatchlistSymbol ? "active" : ""} ${ts.cardClass}" data-wl-sym="${w.symbol}">
             <div class="wl-card-top">
               <strong>${w.name} <span class="mono" style="font-size:12px;color:var(--text-muted);">${w.symbol}</span></strong>
               <span class="badge">${w.tag}</span>
@@ -1362,6 +1562,14 @@ function renderWatchlist() {
               <span>${CATEGORY_META[w.category]?.label || w.category}</span>
               <span class="mono">現價 ${formatPrice(price, curr)}</span>
             </div>
+            ${
+              ts.badgeHtml || ts.distText
+                ? `<div class="wl-card-meta" style="margin-top:4px;gap:6px;flex-wrap:wrap;">
+                    ${ts.badgeHtml}
+                    ${ts.distText ? `<span class="mono" style="font-size:11px;color:var(--text-muted);">${ts.distText}</span>` : ""}
+                  </div>`
+                : ""
+            }
           </div>`;
       })
       .join("");
@@ -1371,6 +1579,9 @@ function renderWatchlist() {
     el.addEventListener("click", () => {
       selectedWatchlistSymbol = el.dataset.wlSym;
       renderWatchlist();
+      if (window.innerWidth <= 1024) {
+        document.querySelector(".note-editor-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
     });
   });
 
@@ -1412,8 +1623,12 @@ async function renderWhalesView() {
   const insidersTbody = document.getElementById("report-sec-insiders-tbody");
   const cotTbody = document.getElementById("report-cot-tbody");
   const fundsTbody = document.getElementById("report-funds-tbody");
+  const eventsPanel = document.getElementById("report-events-panel");
+  const eventsList = document.getElementById("report-events-list");
+  const eventsCount = document.getElementById("report-events-count");
 
   if (!archive || !archive.reports || !archive.reports.length) {
+    if (eventsPanel) eventsPanel.style.display = "none";
     summaryEl.innerHTML = `<li>尚無日報資料，請等待 GitHub Actions 工作日排程產出，或重新整理網頁。</li>`;
     benchEl.innerHTML = "";
     flowTbody.innerHTML = "";
@@ -1435,6 +1650,31 @@ async function renderWhalesView() {
   const genTime = report.generatedAt ? new Date(report.generatedAt).toLocaleString("zh-TW", { hour12: false }) : "";
   document.getElementById("report-meta-info").textContent =
     `交易日：${report.date} · 彙整時間：${genTime} · 每個工作天美股收盤後自動更新`;
+
+  // 0.5. Upcoming Financial Events Panel (hidden if empty)
+  const upcomingEvents = report.upcomingEvents || [];
+  if (eventsPanel && eventsList) {
+    if (upcomingEvents.length) {
+      eventsPanel.style.display = "block";
+      if (eventsCount) eventsCount.textContent = `${upcomingEvents.length} 項`;
+      eventsList.innerHTML = upcomingEvents
+        .map((ev) => {
+          const isHigh = ev.impact === "high";
+          return `
+            <div class="event-item ${isHigh ? "event-impact-high" : ""}">
+              <span class="badge mono">${ev.dayLabel || ev.date || ""}</span>
+              <span class="badge">${ev.category || "財經"}</span>
+              ${isHigh ? `<span class="light-badge light-red">高影響</span>` : ""}
+              <strong style="flex:1;min-width:140px;font-size:13px;">${ev.title}</strong>
+              ${ev.sourceUrl ? `<a class="source-link" href="${ev.sourceUrl}" target="_blank" rel="noopener noreferrer">詳情 ↗</a>` : ""}
+            </div>`;
+        })
+        .join("");
+    } else {
+      eventsPanel.style.display = "none";
+      eventsList.innerHTML = "";
+    }
+  }
 
   // Important financial news panel (weekday daily news + Monday Sat/Sun weekend recap)
   const wkPanel = document.getElementById("report-weekend-news-panel");
@@ -1550,8 +1790,13 @@ async function renderWhalesView() {
   const cot = report.cftcCot || [];
   cotTbody.innerHTML = cot.length
     ? cot
-        .map(
-          (c) => `
+        .map((c) => {
+          const hasWow = c.changeNet != null && !Number.isNaN(Number(c.changeNet));
+          const wowVal = hasWow ? Number(c.changeNet) : 0;
+          const wowHtml = hasWow
+            ? `<div style="margin-top:2px;"><span class="wow-badge mono ${pnlClass(wowVal)}">週變動 ${wowVal >= 0 ? "+" : ""}${wowVal.toLocaleString("en-US")}</span></div>`
+            : "";
+          return `
           <tr>
             <td><strong>${c.market}</strong></td>
             <td class="mono" style="font-size:12px;">${c.reportDate}</td>
@@ -1561,11 +1806,12 @@ async function renderWhalesView() {
             </td>
             <td class="num mono ${pnlClass(c.net)}">
               <strong>${c.net >= 0 ? "+" : ""}${c.net.toLocaleString("en-US")}</strong>
+              ${wowHtml}
               <div style="font-size:10px;color:var(--text-muted);">多 ${c.long.toLocaleString("en-US")} / 空 ${c.short.toLocaleString("en-US")}</div>
             </td>
             <td class="actions-col"><a class="source-link" href="${c.sourceUrl}" target="_blank" rel="noopener noreferrer">CFTC ↗</a></td>
-          </tr>`
-        )
+          </tr>`;
+        })
         .join("")
     : `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:18px;">暫無 CFTC 籌碼資料</td></tr>`;
 
@@ -1595,9 +1841,13 @@ const FUTURES_CONTRACTS = {
   ES: { symbol: "ES=F", pointValue: 50, currency: "USD", defaultCap: 100000 },
   TMF: { symbol: "^TWII", pointValue: 10, currency: "TWD", defaultCap: 200000 },
   MTX: { symbol: "^TWII", pointValue: 50, currency: "TWD", defaultCap: 500000 },
+  STOCK: { symbol: "QQQ", pointValue: 1, currency: "USD", defaultCap: 15000, isStock: true },
 };
 
 let lastEquitySeries = null;
+let lastOrderPlanText = "";
+let lastRiskCurrency = "USD";
+let riskCustomSymbol = null;
 
 function calcATR(candles, period = 14) {
   const atr = new Array(candles.length).fill(null);
@@ -1619,15 +1869,21 @@ function calcATR(candles, period = 14) {
 }
 
 async function updateRiskCalculator(resetEntry = false) {
-  const contractKey = document.getElementById("risk-contract").value;
+  const contractSelect = document.getElementById("risk-contract");
+  const contractKey = contractSelect.value;
   const cfg = FUTURES_CONTRACTS[contractKey] || FUTURES_CONTRACTS.MNQ;
   const side = document.getElementById("risk-side").value;
-  const currLabel = document.getElementById("risk-curr-label");
-  currLabel.textContent = cfg.currency;
+  const isStock = Boolean(cfg.isStock);
+  const trackSymbol = isStock ? (riskCustomSymbol || selectedSymbol || cfg.symbol) : cfg.symbol;
+  const effCurrency = isStock ? getAssetCurrency(trackSymbol, getAsset(trackSymbol)?.category) : cfg.currency;
 
-  const candles = await getCandlesForSymbol(cfg.symbol, "1y");
+  const currLabel = document.getElementById("risk-curr-label");
+  currLabel.textContent = effCurrency;
+  lastRiskCurrency = effCurrency;
+
+  const candles = await getCandlesForSymbol(trackSymbol, "1y");
   const atrArr = calcATR(candles, 14);
-  const latestClose = candles.length ? candles[candles.length - 1].c : getEffectivePrice(cfg.symbol);
+  const latestClose = candles.length ? candles[candles.length - 1].c : getEffectivePrice(trackSymbol);
   const autoAtr = atrArr[atrArr.length - 1] || latestClose * 0.015;
 
   const entryInput = document.getElementById("risk-entry");
@@ -1640,41 +1896,55 @@ async function updateRiskCalculator(resetEntry = false) {
 
   const atrPct = entry > 0 ? (atr / entry) * 100 : 0;
   document.getElementById("risk-atr-badge").textContent =
-    `${cfg.symbol} 真實日線 ATR(14): ${atr.toFixed(1)} 點 (${atrPct.toFixed(2)}%)`;
+    `${trackSymbol} 真實日線 ATR(14): ${atr.toFixed(2)} (${atrPct.toFixed(2)}%)`;
 
-  const capital = parseFloat(document.getElementById("risk-capital").value) || cfg.defaultCap;
+  const capInput = document.getElementById("risk-capital");
+  const capital = parseFloat(capInput.value) || cfg.defaultCap;
   const riskPct = parseFloat(document.getElementById("risk-pct").value) || 1.5;
   const atrMult = parseFloat(document.getElementById("risk-atr-mult").value) || 1.5;
 
-  const stopPoints = atr * atrMult;
-  const riskBudget = capital * (riskPct / 100);
-  const riskPerLot = stopPoints * cfg.pointValue;
-  const contracts = riskPerLot > 0 ? Math.floor(riskBudget / riskPerLot) : 0;
+  const stopOverrideEl = document.getElementById("risk-stop-override");
+  const stopOverrideVal = stopOverrideEl ? parseFloat(stopOverrideEl.value) : NaN;
+  const useStructuralStop = !Number.isNaN(stopOverrideVal) && stopOverrideVal > 0 && Math.abs(entry - stopOverrideVal) > 0.00001;
 
-  const prefix = cfg.currency === "TWD" ? "NT$" : "$";
-  document.getElementById("risk-out-contracts").textContent = `${contracts} 口`;
+  const stopPoints = useStructuralStop ? Math.abs(entry - stopOverrideVal) : atr * atrMult;
+  const riskBudget = capital * (riskPct / 100);
+  const riskPerUnit = stopPoints * cfg.pointValue;
+  const units = riskPerUnit > 0 ? Math.floor(riskBudget / riskPerUnit) : 0;
+  const unitName = isStock ? "股" : "口";
+
+  const sizeLabelEl = document.getElementById("risk-size-label");
+  if (sizeLabelEl) sizeLabelEl.textContent = isStock ? "建議安全股數" : "建議安全口數";
+  const budgetLabelEl = document.getElementById("risk-budget-label");
+  if (budgetLabelEl) budgetLabelEl.textContent = isStock ? "單筆風險預算 / 每股風險" : "單筆風險預算 / 單口風險";
+
+  const prefix = effCurrency === "TWD" ? "NT$" : "$";
+  document.getElementById("risk-out-contracts").textContent = `${units.toLocaleString("en-US")} ${unitName}`;
   const statusEl = document.getElementById("risk-out-status");
-  if (contracts >= 1) {
-    statusEl.textContent = `符合風控（實際風險 ${prefix}${Math.round(contracts * riskPerLot).toLocaleString("en-US")}）`;
+  if (units >= 1) {
+    statusEl.textContent = `符合風控（實際風險 ${prefix}${Math.round(units * riskPerUnit).toLocaleString("en-US")}）`;
     statusEl.style.color = "var(--down)";
   } else {
-    statusEl.textContent = "單口風險超標！建議觀望、換更小合約或增加本金";
+    statusEl.textContent = isStock
+      ? "單股風險超標！建議縮小停損距離或增加本金"
+      : "單口風險超標！建議觀望、換更小合約或增加本金";
     statusEl.style.color = "#dc2626";
   }
 
   document.getElementById("risk-out-budget").textContent = `${prefix}${Math.round(riskBudget).toLocaleString("en-US")}`;
   document.getElementById("risk-out-per-lot").textContent =
-    `單口停損 ${stopPoints.toFixed(1)} 點 ≈ ${prefix}${Math.round(riskPerLot).toLocaleString("en-US")}`;
+    `${isStock ? "每股" : "單口"}停損 ${stopPoints.toFixed(2)} ${isStock ? "元" : "點"} ≈ ${prefix}${riskPerUnit >= 100 ? Math.round(riskPerUnit).toLocaleString("en-US") : riskPerUnit.toFixed(2)}`;
 
   const dir = side === "LONG" ? 1 : -1;
-  const stopPrice = entry - dir * stopPoints;
+  const stopPrice = useStructuralStop ? stopOverrideVal : entry - dir * stopPoints;
   const beTrigger = entry + dir * stopPoints * 1.5;
   const tp2 = entry + dir * stopPoints * 2.0;
   const tp3 = entry + dir * stopPoints * 3.0;
+  const stopBasisLabel = useStructuralStop ? "結構停損價" : `${atrMult}x ATR`;
 
   document.getElementById("risk-order-plan").innerHTML = `
     <div class="order-step">
-      <span class="order-step-label">1. 初始防洗盤停損 (-1R · ${atrMult}x ATR)</span>
+      <span class="order-step-label">1. 初始防洗盤停損 (-1R · ${stopBasisLabel})</span>
       <strong class="order-step-val mono down">${stopPrice.toFixed(2)}</strong>
     </div>
     <div class="order-step">
@@ -1690,21 +1960,179 @@ async function updateRiskCalculator(resetEntry = false) {
       <strong class="order-step-val mono up">${tp3.toFixed(2)}</strong>
     </div>
   `;
+
+  const sideZh = side === "LONG" ? "做多 Long" : "做空 Short";
+  lastOrderPlanText = [
+    `【InvestFlow 風控掛單計畫】`,
+    `商品：${contractKey} (${trackSymbol}) · ${sideZh}`,
+    `建議倉位：${units.toLocaleString("en-US")} ${unitName}（預算 ${prefix}${Math.round(riskBudget).toLocaleString("en-US")}）`,
+    `進場價 (Entry)：${entry.toFixed(2)}`,
+    `停損價 (-1R · ${stopBasisLabel})：${stopPrice.toFixed(2)}`,
+    `保本點 (+1.5R)：${beTrigger.toFixed(2)}`,
+    `第一停利 (+2R)：${tp2.toFixed(2)}`,
+    `波段目標 (+3R)：${tp3.toFixed(2)}`,
+  ].join("\n");
 }
 
 async function runBacktest() {
   const symbol = document.getElementById("bt-symbol").value;
   const mode = document.getElementById("bt-mode").value;
+  const direction = document.getElementById("bt-direction")?.value || "LONG";
+  const feePct = Math.max(0, parseFloat(document.getElementById("bt-fee-pct")?.value) || 0);
   const fastPeriod = Math.max(3, parseInt(document.getElementById("bt-fast-ma").value, 10) || 10);
   const slowPeriod = Math.max(fastPeriod + 5, parseInt(document.getElementById("bt-slow-ma").value, 10) || 50);
   const atrMult = parseFloat(document.getElementById("bt-atr-mult").value) || 1.5;
   const riskPct = parseFloat(document.getElementById("bt-risk-pct").value) || 1.5;
 
   const candles = await getCandlesForSymbol(symbol, "1y");
-  if (!candles || candles.length < slowPeriod + 5) {
+  if (!candles || candles.length < (mode === "dca" ? 25 : slowPeriod + 5)) {
     document.getElementById("bt-trades-tbody").innerHTML =
       `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:18px;">歷史 K 線資料不足，無法執行回測。</td></tr>`;
     return;
+  }
+
+  const kpiL1 = document.getElementById("bt-kpi-label-1");
+  const kpiL2 = document.getElementById("bt-kpi-label-2");
+  const kpiL3 = document.getElementById("bt-kpi-label-3");
+  const kpiL4 = document.getElementById("bt-kpi-label-4");
+  const leg1 = document.getElementById("bt-legend-1");
+  const leg2 = document.getElementById("bt-legend-2");
+  const tradesTitle = document.getElementById("bt-trades-title");
+  const tradesHint = document.getElementById("bt-trades-hint");
+  const tradesThead = document.getElementById("bt-trades-thead");
+
+  // ========== Mode: DCA Monthly Dollar-Cost Averaging ==========
+  if (mode === "dca") {
+    const monthlyAmt = 1000;
+    const feeRate = feePct / 100;
+    let totalInvested = 0;
+    let totalShares = 0;
+    let peakNav = 1;
+    let maxDD = 0;
+    const dcaCurve = [];
+    const costCurve = [];
+    const dates = [];
+    const buys = [];
+    const latestBar = candles[candles.length - 1];
+    const latestPrice = latestBar.c;
+    const latestDate = new Date(latestBar.t * 1000).toISOString().slice(0, 10);
+
+    for (let i = 0; i < candles.length; i++) {
+      const bar = candles[i];
+      const dateStr = new Date(bar.t * 1000).toISOString().slice(0, 10);
+      if (i % 21 === 0) {
+        const netAmt = monthlyAmt * (1 - feeRate);
+        const shares = bar.c > 0 ? netAmt / bar.c : 0;
+        totalInvested += monthlyAmt;
+        totalShares += shares;
+        buys.push({
+          seq: buys.length + 1,
+          date: dateStr,
+          price: bar.c,
+          shares,
+          amount: monthlyAmt,
+        });
+      }
+      const val = totalShares * bar.c;
+      const nav = totalInvested > 0 ? val / totalInvested : 1;
+      if (nav > peakNav) peakNav = nav;
+      const dd = ((nav - peakNav) / peakNav) * 100;
+      if (dd < maxDD) maxDD = dd;
+
+      dcaCurve.push(val);
+      costCurve.push(totalInvested);
+      dates.push(dateStr);
+    }
+
+    const finalValue = totalShares * latestPrice;
+    const dcaRet = totalInvested > 0 ? ((finalValue - totalInvested) / totalInvested) * 100 : 0;
+    const lumpSumRet = candles[0].c > 0 ? ((latestPrice - candles[0].c) / candles[0].c) * 100 : 0;
+    const avgCost = totalShares > 0 ? totalInvested / totalShares : 0;
+    const vsAvgPct = avgCost > 0 ? ((latestPrice - avgCost) / avgCost) * 100 : 0;
+
+    if (kpiL1) kpiL1.textContent = "定期定額報酬 vs 單筆買進";
+    if (kpiL2) kpiL2.textContent = "期末總市值 / 累積投入";
+    if (kpiL3) kpiL3.textContent = "平均買進成本 vs 最新價";
+    if (kpiL4) kpiL4.textContent = "最大回撤 (Max Drawdown)";
+    if (leg1) leg1.textContent = "定期定額總市值 ($)";
+    if (leg2) leg2.textContent = "累積投入成本 ($)";
+    if (tradesTitle) tradesTitle.textContent = "每月定期定額扣款明細（每 21 交易日投入 $1,000）";
+    if (tradesHint) tradesHint.textContent = `已扣除單邊手續費+滑價 ${feePct.toFixed(2)}%，比較各期扣款買進成本與期末價值`;
+    if (tradesThead) {
+      tradesThead.innerHTML = `
+        <tr>
+          <th>扣款日</th>
+          <th class="num">買進價</th>
+          <th>結算日</th>
+          <th class="num">最新價</th>
+          <th>期數 / 投入</th>
+          <th class="num">單期報酬</th>
+          <th class="num">期末市值</th>
+        </tr>`;
+    }
+
+    const retEl = document.getElementById("bt-kpi-return");
+    retEl.textContent = formatPct(dcaRet);
+    retEl.className = `kpi-value mono ${pnlClass(dcaRet)}`;
+    document.getElementById("bt-kpi-bh").textContent = `單筆買進持有：${formatPct(lumpSumRet)}`;
+
+    document.getElementById("bt-kpi-winrate").textContent = `$${Math.round(finalValue).toLocaleString("en-US")}`;
+    document.getElementById("bt-kpi-trades").textContent = `總投入 $${Math.round(totalInvested).toLocaleString("en-US")}（共 ${buys.length} 期）`;
+
+    document.getElementById("bt-kpi-rr").textContent = `${avgCost.toFixed(2)}`;
+    document.getElementById("bt-kpi-pf").textContent = `最新價 ${latestPrice.toFixed(2)} (${formatPct(vsAvgPct)})`;
+
+    const mddEl = document.getElementById("bt-kpi-mdd");
+    mddEl.textContent = `${maxDD.toFixed(2)}%`;
+    mddEl.className = "kpi-value mono down";
+    const d0 = dates[0] || "--";
+    const d1 = dates[dates.length - 1] || "--";
+    document.getElementById("bt-kpi-period").textContent = `${d0} ~ ${d1}`;
+
+    lastEquitySeries = { eqCurve: dcaCurve, bhCurve: costCurve, dates, hoverIdx: dcaCurve.length - 1, isDca: true };
+    drawEquityCurve();
+
+    const tbody = document.getElementById("bt-trades-tbody");
+    tbody.innerHTML = [...buys]
+      .reverse()
+      .map((b) => {
+        const curVal = b.shares * latestPrice;
+        const ret = ((curVal - b.amount) / b.amount) * 100;
+        return `
+          <tr>
+            <td class="mono">${b.date}</td>
+            <td class="num mono">${b.price.toFixed(2)}</td>
+            <td class="mono">${latestDate}</td>
+            <td class="num mono">${latestPrice.toFixed(2)}</td>
+            <td><span class="badge">第 ${b.seq} 期 ($${b.amount})</span></td>
+            <td class="num mono ${pnlClass(ret)}"><strong>${formatPct(ret)}</strong></td>
+            <td class="num mono">$${curVal.toFixed(0)}</td>
+          </tr>`;
+      })
+      .join("");
+    return;
+  }
+
+  // ========== Wave Strategies (Pullback / Breakout / MA Cross) ==========
+  if (kpiL1) kpiL1.textContent = "策略總報酬 vs 買進持有";
+  if (kpiL2) kpiL2.textContent = "勝率 / 交易次數";
+  if (kpiL3) kpiL3.textContent = "平均盈虧比 / 獲利因子";
+  if (kpiL4) kpiL4.textContent = "最大回撤 (Max Drawdown)";
+  if (leg1) leg1.textContent = "策略資金曲線 (起始 $10,000)";
+  if (leg2) leg2.textContent = "買進持有基準線";
+  if (tradesTitle) tradesTitle.textContent = "逐筆回測交易明細";
+  if (tradesHint) tradesHint.textContent = `已納入雙邊手續費+滑價 ${(feePct * 2).toFixed(2)}% 與真實隔夜跳空缺口，無人工止損上限`;
+  if (tradesThead) {
+    tradesThead.innerHTML = `
+      <tr>
+        <th>進場日</th>
+        <th class="num">進場價</th>
+        <th>出場日</th>
+        <th class="num">出場價</th>
+        <th>出場原因</th>
+        <th class="num">損益 (R倍數)</th>
+        <th class="num">單筆資金影響</th>
+      </tr>`;
   }
 
   const maFast = calcSMA(candles, fastPeriod);
@@ -1716,8 +2144,9 @@ async function runBacktest() {
   let equity = startCap;
   let peakEquity = startCap;
   let maxDD = 0;
+  const roundTripFee = (2 * feePct) / 100;
 
-  let pos = null; // { entryIdx, entryPrice, initStopDist, stopPrice, highestHigh, breakevenMoved, notionalRatio }
+  let pos = null; // { side, entryIdx, entryPrice, initStopDist, stopPrice, highestHigh, lowestLow, breakevenMoved, trailingActive, leverage }
   const trades = [];
   const eqCurve = [];
   const bhCurve = [];
@@ -1736,46 +2165,74 @@ async function runBacktest() {
       let exitPrice = null;
       let reason = "";
 
-      // Check hard / breakeven / trailing stop hit intraday
-      if (bar.l <= pos.stopPrice) {
-        exitPrice = Math.min(bar.o, pos.stopPrice);
-        reason = pos.trailingActive ? "ATR移動停利" : pos.breakevenMoved ? "保本出場" : "初始ATR停損";
-      } else {
-        if (bar.h > pos.highestHigh) pos.highestHigh = bar.h;
-        // Move to breakeven at +1.5R
-        if (!pos.breakevenMoved && bar.h >= pos.entryPrice + 1.5 * pos.initStopDist) {
-          pos.breakevenMoved = true;
-          pos.stopPrice = Math.max(pos.stopPrice, pos.entryPrice);
-        }
-        // Activate trailing stop at +2R (or breakout/pullback mode)
-        if (bar.h >= pos.entryPrice + 2.0 * pos.initStopDist) {
-          const trail = pos.highestHigh - 2.0 * curAtr;
-          if (trail > pos.stopPrice) {
-            pos.stopPrice = trail;
-            pos.trailingActive = true;
+      if (pos.side === "LONG") {
+        if (bar.l <= pos.stopPrice) {
+          exitPrice = Math.min(bar.o, pos.stopPrice);
+          reason = pos.trailingActive ? "ATR移動停利" : pos.breakevenMoved ? "保本出場" : "初始ATR停損";
+        } else {
+          if (bar.h > pos.highestHigh) pos.highestHigh = bar.h;
+          if (!pos.breakevenMoved && bar.h >= pos.entryPrice + 1.5 * pos.initStopDist) {
+            pos.breakevenMoved = true;
+            pos.stopPrice = Math.max(pos.stopPrice, pos.entryPrice);
+          }
+          if (bar.h >= pos.entryPrice + 2.0 * pos.initStopDist) {
+            const trail = pos.highestHigh - 2.0 * curAtr;
+            if (trail > pos.stopPrice) {
+              pos.stopPrice = trail;
+              pos.trailingActive = true;
+            }
+          }
+          if (mode === "ma_cross" && fMA < sMA) {
+            exitPrice = bar.c;
+            reason = "均線死亡交叉";
+          } else if (mode === "pullback" && pos.breakevenMoved && bar.c < fMA && bar.c < prev.c) {
+            exitPrice = bar.c;
+            reason = `跌破${fastPeriod}日線停利`;
           }
         }
-        // Mode-specific close-based trend exit
-        if (mode === "ma_cross" && fMA < sMA) {
-          exitPrice = bar.c;
-          reason = "均線死亡交叉";
-        } else if (mode === "pullback" && pos.breakevenMoved && bar.c < fMA && bar.c < prev.c) {
-          exitPrice = bar.c;
-          reason = `跌破${fastPeriod}日線停利`;
+      } else {
+        // SHORT mirror management
+        if (bar.h >= pos.stopPrice) {
+          exitPrice = Math.max(bar.o, pos.stopPrice);
+          reason = pos.trailingActive ? "ATR移動停利" : pos.breakevenMoved ? "保本出場" : "初始ATR停損";
+        } else {
+          if (bar.l < pos.lowestLow) pos.lowestLow = bar.l;
+          if (!pos.breakevenMoved && bar.l <= pos.entryPrice - 1.5 * pos.initStopDist) {
+            pos.breakevenMoved = true;
+            pos.stopPrice = Math.min(pos.stopPrice, pos.entryPrice);
+          }
+          if (bar.l <= pos.entryPrice - 2.0 * pos.initStopDist) {
+            const trail = pos.lowestLow + 2.0 * curAtr;
+            if (trail < pos.stopPrice) {
+              pos.stopPrice = trail;
+              pos.trailingActive = true;
+            }
+          }
+          if (mode === "ma_cross" && fMA > sMA) {
+            exitPrice = bar.c;
+            reason = "均線黃金交叉";
+          } else if (mode === "pullback" && pos.breakevenMoved && bar.c > fMA && bar.c > prev.c) {
+            exitPrice = bar.c;
+            reason = `站上${fastPeriod}日線停利`;
+          }
         }
       }
 
       if (exitPrice !== null) {
-        const rMult = (exitPrice - pos.entryPrice) / pos.initStopDist;
-        const rawReturn = (exitPrice - pos.entryPrice) / pos.entryPrice;
-        const deltaPct = Math.max(-riskPct * 1.5, rawReturn * pos.leverage * 100);
-        equity = equity * (1 + deltaPct / 100);
+        const dir = pos.side === "LONG" ? 1 : -1;
+        const rawReturn = dir * ((exitPrice - pos.entryPrice) / pos.entryPrice);
+        const netReturn = rawReturn - roundTripFee;
+        const feeR = (roundTripFee * pos.entryPrice) / pos.initStopDist;
+        const rMult = (dir * (exitPrice - pos.entryPrice)) / pos.initStopDist - feeR;
+        const deltaPct = netReturn * pos.leverage * 100;
+        equity = Math.max(0, equity * (1 + deltaPct / 100));
+        const sideTag = direction === "BOTH" ? (pos.side === "LONG" ? "[多] " : "[空] ") : "";
         trades.push({
           entryDate: new Date(candles[pos.entryIdx].t * 1000).toISOString().slice(0, 10),
           entryPrice: pos.entryPrice,
           exitDate: new Date(bar.t * 1000).toISOString().slice(0, 10),
           exitPrice,
-          reason,
+          reason: `${sideTag}${reason}`,
           rMult,
           deltaPct,
         });
@@ -1785,33 +2242,51 @@ async function runBacktest() {
 
     // Check new entry if flat
     if (!pos && i < candles.length - 1 && fMA && sMA) {
-      let enter = false;
+      let enterSide = null;
       if (mode === "pullback") {
-        // Uptrend filter: close > slowMA & fastMA > slowMA; pullback touched near fastMA & closed green
         const trendUp = bar.c > sMA && fMA > sMA;
         const touchedPullback = bar.l <= fMA * 1.012 && bar.c >= fMA * 0.992 && bar.c >= bar.o;
-        enter = trendUp && touchedPullback;
+        if (trendUp && touchedPullback) {
+          enterSide = "LONG";
+        } else if (direction === "BOTH") {
+          const trendDown = bar.c < sMA && fMA < sMA;
+          const touchedRally = bar.h >= fMA * 0.988 && bar.c <= fMA * 1.008 && bar.c <= bar.o;
+          if (trendDown && touchedRally) enterSide = "SHORT";
+        }
       } else if (mode === "breakout") {
         let high20 = -Infinity;
-        for (let k = i - 20; k < i; k++) high20 = Math.max(high20, candles[k].h);
-        enter = bar.c > sMA && bar.c > high20;
+        let low20 = Infinity;
+        for (let k = i - 20; k < i; k++) {
+          high20 = Math.max(high20, candles[k].h);
+          low20 = Math.min(low20, candles[k].l);
+        }
+        if (bar.c > sMA && bar.c > high20) {
+          enterSide = "LONG";
+        } else if (direction === "BOTH" && bar.c < sMA && bar.c < low20) {
+          enterSide = "SHORT";
+        }
       } else if (mode === "ma_cross") {
         const prevF = maFast[i - 1];
         const prevS = maSlow[i - 1];
-        enter = prevF && prevS && prevF <= prevS && fMA > sMA;
+        if (prevF && prevS && prevF <= prevS && fMA > sMA) {
+          enterSide = "LONG";
+        } else if (direction === "BOTH" && prevF && prevS && prevF >= prevS && fMA < sMA) {
+          enterSide = "SHORT";
+        }
       }
 
-      if (enter) {
+      if (enterSide) {
         const initStopDist = Math.max(curAtr * atrMult, bar.c * 0.005);
-        // Position sizing: risk riskPct% of equity, cap leverage at 2.5x for realism
         const rawLev = (riskPct / 100) / (initStopDist / bar.c);
         const leverage = Math.min(2.5, Math.max(0.25, rawLev));
         pos = {
+          side: enterSide,
           entryIdx: i,
           entryPrice: bar.c,
           initStopDist,
-          stopPrice: bar.c - initStopDist,
+          stopPrice: enterSide === "LONG" ? bar.c - initStopDist : bar.c + initStopDist,
           highestHigh: bar.h,
+          lowestLow: bar.l,
           breakevenMoved: false,
           trailingActive: false,
           leverage,
@@ -1822,11 +2297,12 @@ async function runBacktest() {
     // Mark-to-market equity
     let mtm = equity;
     if (pos) {
-      const openRet = (bar.c - pos.entryPrice) / pos.entryPrice;
-      mtm = equity * (1 + openRet * pos.leverage);
+      const dir = pos.side === "LONG" ? 1 : -1;
+      const openRet = dir * ((bar.c - pos.entryPrice) / pos.entryPrice);
+      mtm = Math.max(0, equity * (1 + openRet * pos.leverage));
     }
     if (mtm > peakEquity) peakEquity = mtm;
-    const dd = ((mtm - peakEquity) / peakEquity) * 100;
+    const dd = peakEquity > 0 ? ((mtm - peakEquity) / peakEquity) * 100 : 0;
     if (dd < maxDD) maxDD = dd;
 
     eqCurve.push(mtm);
@@ -1837,15 +2313,20 @@ async function runBacktest() {
   // Close open position at end of period for reporting
   if (pos) {
     const lastBar = candles[candles.length - 1];
-    const rMult = (lastBar.c - pos.entryPrice) / pos.initStopDist;
-    const deltaPct = ((lastBar.c - pos.entryPrice) / pos.entryPrice) * pos.leverage * 100;
-    equity = equity * (1 + deltaPct / 100);
+    const dir = pos.side === "LONG" ? 1 : -1;
+    const rawReturn = dir * ((lastBar.c - pos.entryPrice) / pos.entryPrice);
+    const netReturn = rawReturn - roundTripFee;
+    const feeR = (roundTripFee * pos.entryPrice) / pos.initStopDist;
+    const rMult = (dir * (lastBar.c - pos.entryPrice)) / pos.initStopDist - feeR;
+    const deltaPct = netReturn * pos.leverage * 100;
+    equity = Math.max(0, equity * (1 + deltaPct / 100));
+    const sideTag = direction === "BOTH" ? (pos.side === "LONG" ? "[多] " : "[空] ") : "";
     trades.push({
       entryDate: new Date(candles[pos.entryIdx].t * 1000).toISOString().slice(0, 10),
       entryPrice: pos.entryPrice,
       exitDate: new Date(lastBar.t * 1000).toISOString().slice(0, 10),
       exitPrice: lastBar.c,
-      reason: "期末持倉中",
+      reason: `${sideTag}期末持倉中`,
       rMult,
       deltaPct,
     });
@@ -1881,7 +2362,7 @@ async function runBacktest() {
   const d1 = new Date(candles[candles.length - 1].t * 1000).toISOString().slice(0, 10);
   document.getElementById("bt-kpi-period").textContent = `${d0} ~ ${d1}`;
 
-  lastEquitySeries = { eqCurve, bhCurve, dates, hoverIdx: eqCurve.length - 1 };
+  lastEquitySeries = { eqCurve, bhCurve, dates, hoverIdx: eqCurve.length - 1, isDca: false };
   drawEquityCurve();
 
   const tbody = document.getElementById("bt-trades-tbody");
@@ -2056,14 +2537,24 @@ function drawEquityCurve() {
   const hoverBar = document.getElementById("bt-hover-bar");
   if (hoverBar) {
     const dStr = dates[idx] || "--";
-    const eqRet = ((eqVal - 10000) / 10000) * 100;
-    const bhRet = ((bhVal - 10000) / 10000) * 100;
-    hoverBar.innerHTML = `
-      <div class="ohlc-grid">
-        <span class="ohlc-item ohlc-date">${dStr}</span>
-        <span class="ohlc-item"><span class="ohlc-label">策略淨值</span><span class="ohlc-val ma20">$${Math.round(eqVal).toLocaleString("en-US")}</span><span class="ohlc-val ${pnlClass(eqRet)}">(${formatPct(eqRet)})</span></span>
-        <span class="ohlc-item"><span class="ohlc-label">買進持有</span><span class="ohlc-val">$${Math.round(bhVal).toLocaleString("en-US")}</span><span class="ohlc-val ${pnlClass(bhRet)}">(${formatPct(bhRet)})</span></span>
-      </div>`;
+    if (lastEquitySeries.isDca) {
+      const dcaRet = bhVal > 0 ? ((eqVal - bhVal) / bhVal) * 100 : 0;
+      hoverBar.innerHTML = `
+        <div class="ohlc-grid">
+          <span class="ohlc-item ohlc-date">${dStr}</span>
+          <span class="ohlc-item"><span class="ohlc-label">定期定額市值</span><span class="ohlc-val ma20">$${Math.round(eqVal).toLocaleString("en-US")}</span><span class="ohlc-val ${pnlClass(dcaRet)}">(${formatPct(dcaRet)})</span></span>
+          <span class="ohlc-item"><span class="ohlc-label">累積投入</span><span class="ohlc-val">$${Math.round(bhVal).toLocaleString("en-US")}</span></span>
+        </div>`;
+    } else {
+      const eqRet = ((eqVal - 10000) / 10000) * 100;
+      const bhRet = ((bhVal - 10000) / 10000) * 100;
+      hoverBar.innerHTML = `
+        <div class="ohlc-grid">
+          <span class="ohlc-item ohlc-date">${dStr}</span>
+          <span class="ohlc-item"><span class="ohlc-label">策略淨值</span><span class="ohlc-val ma20">$${Math.round(eqVal).toLocaleString("en-US")}</span><span class="ohlc-val ${pnlClass(eqRet)}">(${formatPct(eqRet)})</span></span>
+          <span class="ohlc-item"><span class="ohlc-label">買進持有</span><span class="ohlc-val">$${Math.round(bhVal).toLocaleString("en-US")}</span><span class="ohlc-val ${pnlClass(bhRet)}">(${formatPct(bhRet)})</span></span>
+        </div>`;
+    }
   }
 }
 
@@ -2748,15 +3239,55 @@ async function renderMonitorView() {
             </div>`
               : ""
           }
+          <div style="display:flex;justify-content:flex-end;margin-top:2px;">
+            <button type="button" class="btn btn-secondary btn-sm" data-send-risk="${asset.symbol}" data-risk-side="${side}" data-risk-price="${asset.price}" data-risk-stop="${evalRes.stopA != null ? evalRes.stopA.toFixed(2) : ""}">🛡️ 帶入風控試算</button>
+          </div>
         </article>`;
     })
     .join("");
 
-  // Bind Long/Short toggles & draw mini charts
+  // Bind Long/Short toggles, Send-to-Risk buttons & draw mini charts
   grid.querySelectorAll("[data-mon-dir]").forEach((btn) => {
     btn.addEventListener("click", () => {
       monitorDirections[btn.dataset.monSym] = btn.dataset.monDir;
       renderMonitorView();
+    });
+  });
+
+  grid.querySelectorAll("[data-send-risk]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const sym = btn.dataset.sendRisk;
+      const side = btn.dataset.riskSide || "LONG";
+      const price = parseFloat(btn.dataset.riskPrice);
+      const stopA = btn.dataset.riskStop || "";
+      const mapContract = { "NQ=F": "MNQ", "ES=F": "MES", "^TWII": "TMF", "YM=F": "MYM" };
+      const targetContract = mapContract[sym] || "STOCK";
+      riskCustomSymbol = targetContract === "STOCK" ? sym : null;
+
+      const contractEl = document.getElementById("risk-contract");
+      const capEl = document.getElementById("risk-capital");
+      if (contractEl) {
+        const prevCurr = lastRiskCurrency;
+        contractEl.value = targetContract;
+        const cfg = FUTURES_CONTRACTS[targetContract] || FUTURES_CONTRACTS.MNQ;
+        const nextCurr = cfg.isStock ? getAssetCurrency(sym, getAsset(sym)?.category) : cfg.currency;
+        if (capEl && nextCurr !== prevCurr) {
+          capEl.value = nextCurr === "TWD"
+            ? (state.settings.riskCapitalTwd || cfg.defaultCap)
+            : (state.settings.riskCapital || cfg.defaultCap);
+        }
+      }
+      const sideEl = document.getElementById("risk-side");
+      if (sideEl) sideEl.value = side;
+      const entryEl = document.getElementById("risk-entry");
+      if (entryEl && !Number.isNaN(price)) entryEl.value = price.toFixed(2);
+      const stopOverrideEl = document.getElementById("risk-stop-override");
+      if (stopOverrideEl) stopOverrideEl.value = stopA;
+      const atrOverrideEl = document.getElementById("risk-atr-override");
+      if (atrOverrideEl) atrOverrideEl.value = "";
+
+      switchView("trading", "risk");
+      showToast(`已帶入 ${sym} 風控試算 ✓`);
     });
   });
 
@@ -2765,6 +3296,94 @@ async function renderMonitorView() {
     const evalRes = evaluateMaTouch(asset.bars, maPeriod, side, asset.unit, asset.thresholds);
     const canvas = document.getElementById(`mon-canvas-${idx}`);
     drawMonitorMiniChart(canvas, asset.bars, evalRes.sma, asset.pivot, evalRes.stopA);
+  });
+}
+
+/* ---------- Global Quick Search Modal ---------- */
+function openQuickSearch() {
+  const backdrop = document.getElementById("search-modal-backdrop");
+  const input = document.getElementById("quick-search-input");
+  if (!backdrop || !input) return;
+  backdrop.hidden = false;
+  input.value = "";
+  renderQuickSearchResults("");
+  setTimeout(() => input.focus(), 20);
+}
+
+function closeQuickSearch() {
+  const backdrop = document.getElementById("search-modal-backdrop");
+  if (backdrop) backdrop.hidden = true;
+}
+
+function renderQuickSearchResults(query) {
+  const container = document.getElementById("quick-search-results");
+  if (!container) return;
+  const q = (query || "").trim().toLowerCase();
+
+  const map = new Map();
+  for (const a of state.assets) {
+    map.set(a.symbol, { symbol: a.symbol, name: a.name, category: a.category });
+  }
+  for (const w of state.watchlist) {
+    if (!map.has(w.symbol)) {
+      map.set(w.symbol, { symbol: w.symbol, name: w.name, category: w.category });
+    }
+  }
+
+  const allItems = Array.from(map.values());
+  const matched = q
+    ? allItems.filter(
+        (item) =>
+          item.symbol.toLowerCase().includes(q) ||
+          (item.name || "").toLowerCase().includes(q)
+      )
+    : allItems.slice(0, 12);
+
+  if (!matched.length) {
+    container.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);font-size:13px;">找不到符合「${query}」的標的</div>`;
+    return;
+  }
+
+  container.innerHTML = matched
+    .slice(0, 16)
+    .map((item) => {
+      const price = getEffectivePrice(item.symbol);
+      const curr = getAssetCurrency(item.symbol, item.category);
+      const catLabel = CATEGORY_META[item.category]?.label || item.category;
+      return `
+        <div class="search-result-item">
+          <div style="min-width:0;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <strong>${item.name}</strong>
+              <span class="mono" style="font-size:11.5px;color:var(--text-muted);">${item.symbol}</span>
+              <span class="badge" style="font-size:10px;">${catLabel}</span>
+            </div>
+            <div class="mono" style="font-size:12px;color:var(--text-muted);margin-top:2px;">${formatPrice(price, curr)}</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-shrink:0;">
+            <button type="button" class="btn btn-secondary btn-sm" data-qs-chart="${item.symbol}">看K線</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-qs-note="${item.symbol}">看筆記</button>
+          </div>
+        </div>`;
+    })
+    .join("");
+
+  container.querySelectorAll("[data-qs-chart]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedSymbol = btn.dataset.qsChart;
+      closeQuickSearch();
+      switchView("market");
+    });
+  });
+
+  container.querySelectorAll("[data-qs-note]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const sym = btn.dataset.qsNote;
+      ensureInWatchlist(sym);
+      selectedWatchlistSymbol = sym;
+      closeQuickSearch();
+      switchView("watchlist");
+    });
   });
 }
 
@@ -2792,6 +3411,9 @@ function switchView(target, forcedSubTab = null) {
 
   if (mainTab === "trading") {
     subTab = subTab || activeSubTabs.trading;
+    if (state.settings.simpleMode && (subTab === "monitor" || subTab === "risk")) {
+      subTab = "market";
+    }
     activeSubTabs.trading = subTab;
   } else if (mainTab === "tools") {
     subTab = subTab || activeSubTabs.tools;
@@ -2821,6 +3443,7 @@ function switchView(target, forcedSubTab = null) {
   }
 
   if (mainTab === "brief") {
+    renderBriefMyStrip();
     renderWhalesView();
     renderRadarView();
   } else if (subTab === "monitor") {
@@ -2848,12 +3471,27 @@ function initSuggestions() {
 function applySettingsToDOM() {
   document.body.dataset.theme = state.settings.theme;
   document.body.dataset.colorMode = state.settings.colorMode;
+  document.body.dataset.simpleMode = state.settings.simpleMode ? "1" : "0";
   document.getElementById("color-mode-btn").textContent =
     state.settings.colorMode === "tw" ? "紅漲綠跌" : "綠漲紅跌";
+  const simpleBtn = document.getElementById("simple-mode-btn");
+  if (simpleBtn) {
+    simpleBtn.textContent = state.settings.simpleMode ? "開啟（隱藏期貨）" : "關閉";
+  }
   document.getElementById("fx-rate-input").value = state.settings.fxRate;
   document.querySelectorAll("[data-currency]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.currency === state.settings.displayCurrency);
   });
+  const riskCapEl = document.getElementById("risk-capital");
+  if (riskCapEl) {
+    const cKey = document.getElementById("risk-contract")?.value || "MNQ";
+    const cfg = FUTURES_CONTRACTS[cKey] || FUTURES_CONTRACTS.MNQ;
+    if (cfg.currency === "TWD" && state.settings.riskCapitalTwd > 0) {
+      riskCapEl.value = state.settings.riskCapitalTwd;
+    } else if (cfg.currency !== "TWD" && state.settings.riskCapital > 0) {
+      riskCapEl.value = state.settings.riskCapital;
+    }
+  }
 }
 
 function bindEvents() {
@@ -2868,6 +3506,47 @@ function bindEvents() {
     btn.addEventListener("click", () => {
       switchView(btn.dataset.subGroup, btn.dataset.subTab);
     });
+  });
+
+  // Delegated jargon help-tip click -> toast
+  document.addEventListener("click", (e) => {
+    const tip = e.target.closest?.(".help-tip");
+    if (tip) {
+      e.preventDefault();
+      e.stopPropagation();
+      showToast(tip.dataset.help || tip.title || "");
+    }
+  });
+
+  // Global Quick Search
+  const qsBtn = document.getElementById("quick-search-btn");
+  const qsBackdrop = document.getElementById("search-modal-backdrop");
+  const qsInput = document.getElementById("quick-search-input");
+  const qsClose = document.getElementById("quick-search-close");
+  if (qsBtn) qsBtn.addEventListener("click", openQuickSearch);
+  if (qsClose) qsClose.addEventListener("click", closeQuickSearch);
+  if (qsBackdrop) {
+    qsBackdrop.addEventListener("click", (e) => {
+      if (e.target === qsBackdrop) closeQuickSearch();
+    });
+  }
+  if (qsInput) {
+    qsInput.addEventListener("input", (e) => renderQuickSearchResults(e.target.value));
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && qsBackdrop && !qsBackdrop.hidden) {
+      closeQuickSearch();
+      return;
+    }
+    const tag = (document.activeElement?.tagName || "").toUpperCase();
+    const inField = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      openQuickSearch();
+    } else if (!inField && e.key === "/") {
+      e.preventDefault();
+      openQuickSearch();
+    }
   });
 
   const settingsToggle = document.getElementById("settings-toggle-btn");
@@ -2897,9 +3576,87 @@ function bindEvents() {
     state.settings.colorMode = state.settings.colorMode === "tw" ? "us" : "tw";
     saveState();
     applySettingsToDOM();
+    renderBriefMyStrip();
     if (currentView === "portfolio") renderPortfolio();
     if (currentView === "market") renderMarketView();
   });
+
+  const simpleModeBtn = document.getElementById("simple-mode-btn");
+  if (simpleModeBtn) {
+    simpleModeBtn.addEventListener("click", () => {
+      state.settings.simpleMode = !state.settings.simpleMode;
+      saveState();
+      applySettingsToDOM();
+      if (state.settings.simpleMode && (currentView === "monitor" || currentView === "risk")) {
+        switchView("trading", "market");
+      }
+      showToast(state.settings.simpleMode ? "已開啟簡潔模式（隱藏期貨進階功能）" : "已關閉簡潔模式");
+    });
+  }
+
+  // Cross-device Sync Code
+  const copySyncBtn = document.getElementById("copy-sync-code-btn");
+  if (copySyncBtn) {
+    copySyncBtn.addEventListener("click", async () => {
+      const payload = {
+        transactions: state.transactions,
+        watchlist: state.watchlist,
+        settings: state.settings,
+        manualPrices: state.manualPrices,
+      };
+      const code = utf8ToBase64(JSON.stringify(payload));
+      const ok = await copyTextToClipboard(code);
+      if (ok) {
+        showToast("已複製同步碼 ✓ 可貼到其他裝置還原");
+      } else {
+        prompt("請手動複製以下同步碼：", code);
+      }
+    });
+  }
+
+  const pasteSyncBtn = document.getElementById("paste-sync-code-btn");
+  if (pasteSyncBtn) {
+    pasteSyncBtn.addEventListener("click", () => {
+      const code = prompt("請貼上從其他裝置複製的 InvestFlow 同步碼：");
+      if (!code || !code.trim()) return;
+      try {
+        const parsed = JSON.parse(base64ToUtf8(code));
+        if (!parsed || typeof parsed !== "object") throw new Error("invalid");
+        if (Array.isArray(parsed.transactions)) state.transactions = parsed.transactions;
+        if (Array.isArray(parsed.watchlist)) state.watchlist = parsed.watchlist;
+        if (parsed.settings && typeof parsed.settings === "object") {
+          state.settings = { ...state.settings, ...parsed.settings };
+        }
+        if (parsed.manualPrices && typeof parsed.manualPrices === "object") {
+          state.manualPrices = parsed.manualPrices;
+        }
+        // Ensure any symbols in watchlist/transactions exist in state.assets
+        for (const item of [...state.watchlist, ...state.transactions]) {
+          if (item?.symbol && !getAsset(item.symbol)) {
+            const cat = item.category || (item.symbol.endsWith(".TW") ? "TW" : "US");
+            state.assets.push({
+              symbol: item.symbol,
+              name: item.name || item.symbol,
+              category: cat,
+              currency: cat === "TW" ? "TWD" : "USD",
+              basePrice: Number(item.price) || 100,
+              prevClose: Number(item.price) || 100,
+            });
+          }
+        }
+        saveState();
+        applySettingsToDOM();
+        initSuggestions();
+        renderBriefMyStrip();
+        if (currentView === "portfolio") renderPortfolio();
+        if (currentView === "watchlist") renderWatchlist();
+        if (currentView === "market") renderMarketView();
+        showToast("已從同步碼還原資料 ✓");
+      } catch {
+        alert("還原失敗：同步碼格式不正確或已損毀。");
+      }
+    });
+  }
 
   document.querySelectorAll("[data-currency]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -2975,6 +3732,8 @@ function bindEvents() {
     e.target.reset();
     document.getElementById("tx-date").value = new Date().toISOString().slice(0, 10);
     renderPortfolio();
+    renderBriefMyStrip();
+    showToast("已新增交易紀錄 ✓");
   });
 
   // Export / Import / Reset
@@ -2995,11 +3754,18 @@ function bindEvents() {
     reader.onload = () => {
       try {
         const parsed = JSON.parse(reader.result);
-        state = { ...createDefaultState(), ...parsed };
+        const def = createDefaultState();
+        state = {
+          ...def,
+          ...parsed,
+          settings: { ...def.settings, ...(parsed.settings || {}) },
+        };
         saveState();
         applySettingsToDOM();
         initSuggestions();
         renderPortfolio();
+        renderBriefMyStrip();
+        showToast("已匯入備份資料 ✓");
       } catch {
         alert("匯入失敗：JSON 格式不正確");
       }
@@ -3008,12 +3774,12 @@ function bindEvents() {
   });
 
   document.getElementById("reset-demo-btn").addEventListener("click", () => {
-    if (confirm("確定要重設為初始範例資料嗎？目前的紀錄將會被覆蓋。")) {
-      state = createDefaultState();
+    if (confirm("確定要清空所有交易與持股紀錄嗎？（觀察名單與筆記會保留）")) {
+      state.transactions = [];
       saveState();
-      applySettingsToDOM();
-      initSuggestions();
       renderPortfolio();
+      renderBriefMyStrip();
+      showToast("已清空所有交易與持股紀錄 ✓");
     }
   });
 
@@ -3181,6 +3947,8 @@ function bindEvents() {
     saveState();
     e.target.reset();
     renderWatchlist();
+    renderBriefMyStrip();
+    showToast(`已將 ${name} 加入觀察名單 ✓`);
   });
 
   document.getElementById("note-form").addEventListener("submit", (e) => {
@@ -3195,13 +3963,19 @@ function bindEvents() {
     saveState();
     document.getElementById("note-save-status").textContent = "已儲存筆記 ✓";
     renderWatchlist();
+    renderBriefMyStrip();
+    showToast("已儲存投資筆記 ✓");
   });
 
   document.getElementById("note-delete-btn").addEventListener("click", () => {
+    if (!selectedWatchlistSymbol) return;
+    if (!confirm(`確定要將 ${selectedWatchlistSymbol} 從觀察名單移除嗎？`)) return;
     state.watchlist = state.watchlist.filter((w) => w.symbol !== selectedWatchlistSymbol);
     selectedWatchlistSymbol = state.watchlist[0]?.symbol || "";
     saveState();
     renderWatchlist();
+    renderBriefMyStrip();
+    showToast("已從觀察名單移除");
   });
 
   document.getElementById("note-view-chart-btn").addEventListener("click", () => {
@@ -3224,22 +3998,62 @@ function bindEvents() {
     riskContract.addEventListener("change", () => {
       const cfg = FUTURES_CONTRACTS[riskContract.value];
       if (cfg) {
-        document.getElementById("risk-capital").value = cfg.defaultCap;
+        if (!cfg.isStock) riskCustomSymbol = null;
+        const nextCurr = cfg.isStock
+          ? getAssetCurrency(riskCustomSymbol || selectedSymbol || cfg.symbol, getAsset(riskCustomSymbol || selectedSymbol || cfg.symbol)?.category)
+          : cfg.currency;
+        const capEl = document.getElementById("risk-capital");
+        if (capEl && nextCurr !== lastRiskCurrency) {
+          capEl.value = nextCurr === "TWD"
+            ? (state.settings.riskCapitalTwd || cfg.defaultCap)
+            : (state.settings.riskCapital || cfg.defaultCap);
+        }
         document.getElementById("risk-atr-override").value = "";
+        const stopOv = document.getElementById("risk-stop-override");
+        if (stopOv) stopOv.value = "";
       }
       updateRiskCalculator(true);
     });
   }
 
-  ["risk-side", "risk-capital", "risk-pct", "risk-atr-mult", "risk-entry", "risk-atr-override"].forEach((id) => {
+  const riskCapInput = document.getElementById("risk-capital");
+  if (riskCapInput) {
+    riskCapInput.addEventListener("input", () => {
+      const val = parseFloat(riskCapInput.value);
+      if (!Number.isNaN(val) && val > 0) {
+        if (lastRiskCurrency === "TWD") {
+          state.settings.riskCapitalTwd = val;
+        } else {
+          state.settings.riskCapital = val;
+        }
+        saveState();
+      }
+      updateRiskCalculator(false);
+    });
+  }
+
+  ["risk-side", "risk-pct", "risk-atr-mult", "risk-entry", "risk-stop-override", "risk-atr-override"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.addEventListener("input", () => updateRiskCalculator(false));
   });
 
+  const copyPlanBtn = document.getElementById("copy-order-plan-btn");
+  if (copyPlanBtn) {
+    copyPlanBtn.addEventListener("click", async () => {
+      if (!lastOrderPlanText) return;
+      const ok = await copyTextToClipboard(lastOrderPlanText);
+      if (ok) {
+        showToast("已複製掛單計畫 ✓");
+      } else {
+        prompt("請手動複製掛單計畫：", lastOrderPlanText);
+      }
+    });
+  }
+
   const runBtBtn = document.getElementById("run-backtest-btn");
   if (runBtBtn) runBtBtn.addEventListener("click", runBacktest);
 
-  ["bt-symbol", "bt-mode", "bt-fast-ma", "bt-slow-ma", "bt-atr-mult", "bt-risk-pct"].forEach((id) => {
+  ["bt-symbol", "bt-mode", "bt-direction", "bt-fee-pct", "bt-fast-ma", "bt-slow-ma", "bt-atr-mult", "bt-risk-pct"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.addEventListener("change", runBacktest);
   });
@@ -3272,3 +4086,10 @@ initSuggestions();
 bindEvents();
 switchView("brief");
 syncAllQuotes();
+
+if (
+  "serviceWorker" in navigator &&
+  (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")
+) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}

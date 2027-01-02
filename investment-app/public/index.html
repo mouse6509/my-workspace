@@ -6,12 +6,16 @@
   <title>InvestFlow — 個人投資情報與實戰工作站</title>
   <meta name="description" content="追蹤美股大戶動向、板塊強弱雷達、MA碰線監控、K線技術分析與個人投資筆記的手機優先工作站。" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2318181b'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='sans-serif' font-weight='700' font-size='14'%3EIF%3C/text%3E%3C/svg%3E" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#18181b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="InvestFlow" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css?v=dev" />
 </head>
-<body data-theme="light" data-color-mode="tw">
+<body data-theme="light" data-color-mode="tw" data-simple-mode="0">
   <div class="app-shell">
     <!-- Minimalist Top Navigation Bar -->
     <header class="topbar">
@@ -37,6 +41,7 @@
 
       <!-- Minimal Right Actions -->
       <div class="topbar-controls">
+        <button class="btn btn-ghost btn-sm" id="quick-search-btn" title="快速搜尋標的 (⌘K / /)" aria-label="快速搜尋標的">🔍</button>
         <button class="btn btn-secondary btn-sm" id="sync-quotes-btn" title="同步最新報價">↻ 同步</button>
         <div class="settings-wrap">
           <button class="btn btn-ghost btn-sm" id="settings-toggle-btn" title="偏好設定" aria-label="開啟偏好設定">⚙️</button>
@@ -55,6 +60,19 @@
             <div class="settings-row">
               <span>介面外觀</span>
               <button class="btn btn-secondary btn-sm" id="theme-toggle-btn">◐ 切換深淺色</button>
+            </div>
+            <div class="settings-row">
+              <span>簡潔模式</span>
+              <button class="btn btn-secondary btn-sm" id="simple-mode-btn" title="隱藏期貨進階術語與碰線監控">關閉</button>
+            </div>
+            <div class="sync-code-box">
+              <div class="settings-row" style="margin-bottom:6px;">
+                <span>📋 跨裝置同步碼</span>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-secondary btn-sm" id="copy-sync-code-btn" style="flex:1;">複製同步碼</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="paste-sync-code-btn" style="flex:1;">貼上還原</button>
+              </div>
             </div>
           </div>
         </div>
@@ -80,10 +98,37 @@
           </div>
         </article>
 
+        <!-- 0. My Watchlist & Holdings Quick Strip -->
+        <article class="panel compact-panel" id="brief-my-strip-panel" style="display:none;">
+          <div class="panel-header" style="margin-bottom:8px;">
+            <div>
+              <h2>⭐ 我的關注快報</h2>
+              <span class="panel-hint">持股與觀察名單即時報價・點擊卡片直跳 K 線圖</span>
+            </div>
+            <span class="badge" id="brief-my-strip-count">0 檔</span>
+          </div>
+          <div class="my-strip-scroll" id="brief-my-strip"></div>
+        </article>
+
+        <!-- 0.5. Upcoming Financial Events Alert -->
+        <article class="panel compact-panel" id="report-events-panel" style="display:none;">
+          <div class="panel-header" style="margin-bottom:8px;">
+            <div>
+              <h2>📅 本週財經大事預警</h2>
+              <span class="panel-hint">未來 14 天重要總經數據與科技巨頭財報提醒</span>
+            </div>
+            <span class="badge" id="report-events-count">0 項</span>
+          </div>
+          <div class="events-list" id="report-events-list"></div>
+        </article>
+
         <!-- 1. Daily Summary & 8 Benchmarks (Always Expanded) -->
         <article class="panel">
           <div class="panel-header">
-            <h2>當日盤勢重點</h2>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <h2>當日盤勢重點</h2>
+              <button type="button" class="help-tip" title="VIX 恐慌指數：衡量美股未來 30 天預期波動度，20 以下偏安穩、30 以上代表恐慌升溫。" data-help="VIX 恐慌指數：衡量美股未來 30 天預期波動度，20 以下偏安穩、30 以上代表恐慌升溫。" aria-label="VIX 說明">?</button>
+            </div>
             <span class="panel-hint">點擊指標卡片可前往 Yahoo Finance 核對</span>
           </div>
           <ul class="report-summary-list" id="report-summary-list"></ul>
@@ -169,7 +214,7 @@
         <details class="panel collapsible-panel">
           <summary class="collapsible-summary">
             <div>
-              <strong>🏛️ SEC 官方內部人 &amp; 5% 大股東申報（Form 4 / 13D / 13G）</strong>
+              <strong>🏛️ SEC 官方內部人 &amp; 5% 大股東申報（Form 4 / 13D / 13G）<button type="button" class="help-tip" title="Form 4：美國公司高層（執行長、董事）買賣自家股票時，必須在 2 個工作日內向證管會 SEC 申報的文件。" data-help="Form 4：美國公司高層（執行長、董事）買賣自家股票時，必須在 2 個工作日內向證管會 SEC 申報的文件。" aria-label="Form 4 說明">?</button></strong>
               <span class="panel-hint">直接抓自美國證管會 SEC EDGAR 官方資料庫，每筆附原文連結</span>
             </div>
             <span class="collapse-chevron" aria-hidden="true">▾</span>
@@ -198,7 +243,7 @@
         <details class="panel collapsible-panel">
           <summary class="collapsible-summary">
             <div>
-              <strong>📈 CFTC 期貨大戶籌碼 (COT) &amp; 華爾街機構 13F 持股</strong>
+              <strong>📈 CFTC 期貨大戶籌碼 (COT) &amp; 華爾街機構 13F 持股 <button type="button" class="help-tip" title="COT 籌碼報告：美國期貨委員會每週五公布的機構大戶多空淨部位，可追蹤法人資金流向與每週增減變化。" data-help="COT 籌碼報告：美國期貨委員會每週五公布的機構大戶多空淨部位，可追蹤法人資金流向與每週增減變化。" aria-label="COT 說明">?</button></strong>
               <span class="panel-hint">美股期貨、BTC、金銀油機構淨部位 ＋ 巴菲特／橋水等最新 13F 連結</span>
             </div>
             <span class="collapse-chevron" aria-hidden="true">▾</span>
@@ -253,9 +298,9 @@
       <!-- ==================== TAB 2: 實戰看盤 (MA碰線 + K線 + 風控) ==================== -->
       <section class="view" id="view-trading">
         <div class="sub-tabs" role="tablist" aria-label="實戰看盤子功能">
-          <button class="sub-tab active" data-sub-group="trading" data-sub-tab="monitor" id="subtab-monitor">🎯 MA 碰線監控</button>
+          <button class="sub-tab active advanced-only" data-sub-group="trading" data-sub-tab="monitor" id="subtab-monitor">🎯 MA 碰線監控</button>
           <button class="sub-tab" data-sub-group="trading" data-sub-tab="market" id="subtab-market">📈 K 線技術分析</button>
-          <button class="sub-tab" data-sub-group="trading" data-sub-tab="risk" id="subtab-risk">🛡️ ATR 風控口數</button>
+          <button class="sub-tab advanced-only" data-sub-group="trading" data-sub-tab="risk" id="subtab-risk">🛡️ ATR 風控口數</button>
         </div>
 
         <!-- SUB 2A: MA Touch Monitor -->
@@ -263,7 +308,10 @@
           <article class="panel">
             <div class="panel-header" style="margin-bottom:10px;">
               <div>
-                <h2>MA 碰線監控 · 翻亞當 · Pivot 通道收縮</h2>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <h2>MA 碰線監控 · 翻亞當 · Pivot 通道收縮</h2>
+                  <button type="button" class="help-tip" title="翻亞當（亞當理論）：將近期突破波段對稱翻折，用來估算順勢行情的近／遠／大波段滿足目標價。" data-help="翻亞當（亞當理論）：將近期突破波段對稱翻折，用來估算順勢行情的近／遠／大波段滿足目標價。" aria-label="翻亞當說明">?</button>
+                </div>
                 <span class="panel-hint" id="monitor-meta-info">參考 ma-touch-monitor 架構：武裝 → 碰線預警 → 訊號＋A 版極值停損 → 翻亞當目標</span>
               </div>
               <div class="panel-actions">
@@ -365,8 +413,11 @@
           <article class="panel">
             <div class="panel-header">
               <div>
-                <h2>期貨防洗盤風控 &amp; 安全口數試算器（ATR 動態停損）</h2>
-                <span class="panel-hint">自動抓真實日線 ATR(14) 計算防洗盤停損距離，反推安全口數與三段式條件單價位</span>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <h2>期貨／現股防洗盤風控 &amp; 安全口數試算器（ATR 動態停損）</h2>
+                  <button type="button" class="help-tip" title="ATR(14) 真實波幅：衡量標的過去 14 天平均每天的波動點數，用來設定不容易被雜訊掃掉的防洗盤停損。" data-help="ATR(14) 真實波幅：衡量標的過去 14 天平均每天的波動點數，用來設定不容易被雜訊掃掉的防洗盤停損。" aria-label="ATR 說明">?</button>
+                </div>
+                <span class="panel-hint">自動抓真實日線 ATR(14) 計算防洗盤停損距離，或直接輸入結構停損價，反推安全口數／股數與三段式條件單價位</span>
               </div>
               <span class="badge" id="risk-atr-badge">ATR(14): --</span>
             </div>
@@ -375,7 +426,7 @@
               <form id="risk-calc-form" class="tx-form">
                 <div class="form-row">
                   <label>
-                    <span>期貨合約商品</span>
+                    <span>合約／現股商品</span>
                     <select id="risk-contract">
                       <option value="MNQ">MNQ 微那斯達克 ($2/點 · 追蹤 NQ=F)</option>
                       <option value="MES">MES 微 S&amp;P 500 ($5/點 · 追蹤 ES=F)</option>
@@ -384,6 +435,7 @@
                       <option value="ES">ES 小 S&amp;P 500 ($50/點 · 追蹤 ES=F)</option>
                       <option value="TMF">TMF 微台指 (NT$10/點 · 追蹤 ^TWII)</option>
                       <option value="MTX">MTX 小台指 (NT$50/點 · 追蹤 ^TWII)</option>
+                      <option value="STOCK">美股／台股現股 ($1/股 · 算安全股數)</option>
                     </select>
                   </label>
                   <label>
@@ -396,7 +448,7 @@
                 </div>
                 <div class="form-row three-col">
                   <label>
-                    <span>期貨本金 (<span id="risk-curr-label">USD</span>)</span>
+                    <span>操作本金 (<span id="risk-curr-label">USD</span>)</span>
                     <input type="number" id="risk-capital" value="15000" min="500" step="500" class="mono" />
                   </label>
                   <label>
@@ -414,6 +466,12 @@
                     <input type="number" id="risk-entry" step="any" class="mono" placeholder="自動帶入最新收盤價" />
                   </label>
                   <label>
+                    <span>自訂結構停損價（選填，優先於 ATR）</span>
+                    <input type="number" id="risk-stop-override" step="any" class="mono" placeholder="例如 A 版停損價" />
+                  </label>
+                </div>
+                <div class="form-row">
+                  <label class="full-width">
                     <span>自訂 ATR 點數（留空自動算）</span>
                     <input type="number" id="risk-atr-override" step="any" class="mono" placeholder="自動取近14日真實ATR" />
                   </label>
@@ -423,17 +481,18 @@
               <div class="risk-result-box">
                 <div class="risk-kpi-row">
                   <div class="risk-mini-card">
-                    <span class="kpi-label">建議安全口數</span>
+                    <span class="kpi-label" id="risk-size-label">建議安全口數</span>
                     <strong class="mono risk-big-num" id="risk-out-contracts">--</strong>
                     <span class="panel-hint" id="risk-out-status">--</span>
                   </div>
                   <div class="risk-mini-card">
-                    <span class="kpi-label">單筆風險預算 / 單口風險</span>
+                    <span class="kpi-label" id="risk-budget-label">單筆風險預算 / 單口風險</span>
                     <strong class="mono risk-med-num" id="risk-out-budget">--</strong>
                     <span class="panel-hint mono" id="risk-out-per-lot">--</span>
                   </div>
                 </div>
                 <div class="order-plan-grid" id="risk-order-plan"></div>
+                <button type="button" class="btn btn-secondary btn-sm" id="copy-order-plan-btn" style="width:100%;">📋 複製條件單價位</button>
               </div>
             </div>
           </article>
@@ -739,12 +798,24 @@
                 </select>
               </label>
               <label>
-                <span>波段策略模式</span>
+                <span>策略／存股模式</span>
                 <select id="bt-mode">
                   <option value="pullback">順勢均線拉回 + ATR防洗盤 + 移動停利</option>
                   <option value="breakout">20日箱型突破 + ATR防洗盤 + 移動停利</option>
                   <option value="ma_cross">經典雙均線順勢波段 + ATR停損</option>
+                  <option value="dca">💰 定期定額 (DCA) 每月扣款存股回測</option>
                 </select>
+              </label>
+              <label>
+                <span>交易方向</span>
+                <select id="bt-direction">
+                  <option value="LONG" selected>純做多 (Long)</option>
+                  <option value="BOTH">多空雙向 (Long + Short)</option>
+                </select>
+              </label>
+              <label>
+                <span>單邊手續費+滑價 (%)</span>
+                <input type="number" id="bt-fee-pct" value="0.05" min="0" max="2" step="0.01" class="mono" />
               </label>
               <label>
                 <span>快線 MA (日)</span>
@@ -766,30 +837,30 @@
 
             <div class="kpi-grid" style="margin:14px 0;">
               <article class="kpi-card">
-                <div class="kpi-label">策略總報酬 vs 買進持有</div>
+                <div class="kpi-label" id="bt-kpi-label-1">策略總報酬 vs 買進持有</div>
                 <div class="kpi-value mono" id="bt-kpi-return">--</div>
                 <div class="kpi-foot mono" id="bt-kpi-bh">買進持有：--</div>
               </article>
               <article class="kpi-card">
-                <div class="kpi-label">勝率 / 交易次數</div>
+                <div class="kpi-label" id="bt-kpi-label-2">勝率 / 交易次數</div>
                 <div class="kpi-value mono" id="bt-kpi-winrate">--</div>
                 <div class="kpi-foot" id="bt-kpi-trades">共 0 筆交易</div>
               </article>
               <article class="kpi-card">
-                <div class="kpi-label">平均盈虧比 / 獲利因子</div>
+                <div class="kpi-label" id="bt-kpi-label-3">平均盈虧比 / 獲利因子</div>
                 <div class="kpi-value mono" id="bt-kpi-rr">--</div>
                 <div class="kpi-foot mono" id="bt-kpi-pf">獲利因子：--</div>
               </article>
               <article class="kpi-card">
-                <div class="kpi-label">最大回撤 (Max Drawdown)</div>
+                <div class="kpi-label" id="bt-kpi-label-4">最大回撤 (Max Drawdown)</div>
                 <div class="kpi-value mono" id="bt-kpi-mdd">--</div>
                 <div class="kpi-foot" id="bt-kpi-period">歷史區間：--</div>
               </article>
             </div>
 
-            <div class="bt-legend">
-              <span class="legend-name"><span class="legend-swatch" style="background:#2563eb;"></span>策略資金曲線 (起始 $10,000)</span>
-              <span class="legend-name"><span class="legend-swatch" style="background:#9ca3af;"></span>買進持有基準線</span>
+            <div class="bt-legend" id="bt-legend">
+              <span class="legend-name"><span class="legend-swatch" style="background:#2563eb;"></span><span id="bt-legend-1">策略資金曲線 (起始 $10,000)</span></span>
+              <span class="legend-name"><span class="legend-swatch" style="background:#9ca3af;"></span><span id="bt-legend-2">買進持有基準線</span></span>
             </div>
             <div class="ohlc-bar bt-hover-bar mono" id="bt-hover-bar">
               滑動或點擊資金曲線可檢視每日策略與買進持有淨值
@@ -800,13 +871,13 @@
 
             <div class="panel-header" style="margin-top:6px;">
               <div>
-                <h3 style="margin:0;font-size:15px;">逐筆回測交易明細</h3>
-                <span class="panel-hint">觀察每一筆的「R 倍數」是否做到小賠（-1R）、大賺（+2R 以上）</span>
+                <h3 style="margin:0;font-size:15px;" id="bt-trades-title">逐筆回測交易明細</h3>
+                <span class="panel-hint" id="bt-trades-hint">觀察每一筆的「R 倍數」是否做到小賠（-1R）、大賺（+2R 以上）</span>
               </div>
             </div>
             <div class="table-wrap">
               <table class="data-table">
-                <thead>
+                <thead id="bt-trades-thead">
                   <tr>
                     <th>進場日</th>
                     <th class="num">進場價</th>
@@ -841,6 +912,21 @@
       </button>
     </nav>
   </div>
+
+  <!-- Global Quick Search Modal -->
+  <div class="search-modal-backdrop" id="search-modal-backdrop" hidden>
+    <div class="search-modal" id="search-modal" role="dialog" aria-modal="true" aria-label="快速搜尋標的">
+      <div class="search-input-wrap">
+        <span aria-hidden="true">🔍</span>
+        <input type="text" id="quick-search-input" placeholder="搜尋代號或名稱（如 NVDA、2330、黃金、BTC）..." autocomplete="off" />
+        <button type="button" class="btn btn-ghost btn-sm" id="quick-search-close" aria-label="關閉搜尋">✕</button>
+      </div>
+      <div class="search-results" id="quick-search-results"></div>
+    </div>
+  </div>
+
+  <!-- Floating Toast Banner -->
+  <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>
 
   <script src="app.js?v=dev"></script>
 </body>

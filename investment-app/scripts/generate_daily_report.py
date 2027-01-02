@@ -21,7 +21,7 @@ import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 TW_TZ = timezone(timedelta(hours=8))
@@ -344,8 +344,8 @@ def fetch_sec_whales():
     return insiders[:16], funds
 
 
-def fetch_cftc_cot():
-    """Fetch official CFTC Commitments of Traders (Financial & Commodity futures)."""
+def fetch_cftc_cot(prev_reports=None):
+    """Fetch official CFTC Commitments of Traders (Financial & Commodity futures) with WoW net change."""
     cot_items = []
     source_url = "https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm"
 
@@ -360,7 +360,7 @@ def fetch_cftc_cot():
         ]
         seen = set()
         for row in csv.reader(io.StringIO(txt)):
-            if len(row) < 15:
+            if len(row) < 16:
                 continue
             mkt = row[0].strip().upper()
             for needle, label in targets:
@@ -368,10 +368,26 @@ def fetch_cftc_cot():
                     report_date = row[2].strip()
                     # CFTC FinFutWk columns (0-based):
                     # 7=OI, 11=Asset_Mgr_Long, 12=Asset_Mgr_Short, 14=Lev_Money_Long, 15=Lev_Money_Short
+                    # 28=Change_in_Asset_Mgr_Long_All, 29=Change_in_Asset_Mgr_Short_All
+                    # 31=Change_in_Lev_Money_Long_All, 32=Change_in_Lev_Money_Short_All
                     am_long = int(safe_float(row[11]) or 0)
                     am_short = int(safe_float(row[12]) or 0)
                     lev_long = int(safe_float(row[14]) or 0)
                     lev_short = int(safe_float(row[15]) or 0)
+                    chg_am_l = safe_float(row[28]) if len(row) > 29 else None
+                    chg_am_s = safe_float(row[29]) if len(row) > 29 else None
+                    change_net = (
+                        int(round(chg_am_l - chg_am_s))
+                        if (chg_am_l is not None and chg_am_s is not None)
+                        else None
+                    )
+                    chg_lev_l = safe_float(row[31]) if len(row) > 32 else None
+                    chg_lev_s = safe_float(row[32]) if len(row) > 32 else None
+                    sec_change_net = (
+                        int(round(chg_lev_l - chg_lev_s))
+                        if (chg_lev_l is not None and chg_lev_s is not None)
+                        else None
+                    )
                     cot_items.append({
                         "market": label,
                         "reportDate": report_date,
@@ -379,8 +395,10 @@ def fetch_cftc_cot():
                         "long": am_long,
                         "short": am_short,
                         "net": am_long - am_short,
+                        "changeNet": change_net,
                         "secondaryGroup": "槓桿基金 (Leveraged)",
                         "secondaryNet": lev_long - lev_short,
+                        "secondaryChangeNet": sec_change_net,
                         "sourceName": "CFTC COT 官方報告",
                         "sourceUrl": source_url,
                     })
@@ -405,10 +423,18 @@ def fetch_cftc_cot():
             for needle, label in targets:
                 if needle in mkt and label not in seen:
                     report_date = row[2].strip()
-                    # Disaggregated f_disagg columns:
+                    # Disaggregated f_disagg columns (0-based):
                     # 13=M_Money_Positions_Long_All, 14=M_Money_Positions_Short_All
+                    # 61=Change_in_M_Money_Long_All, 62=Change_in_M_Money_Short_All
                     mm_long = int(safe_float(row[13]) or 0)
                     mm_short = int(safe_float(row[14]) or 0)
+                    chg_mm_l = safe_float(row[61]) if len(row) > 62 else None
+                    chg_mm_s = safe_float(row[62]) if len(row) > 62 else None
+                    change_net = (
+                        int(round(chg_mm_l - chg_mm_s))
+                        if (chg_mm_l is not None and chg_mm_s is not None)
+                        else None
+                    )
                     cot_items.append({
                         "market": label,
                         "reportDate": report_date,
@@ -416,8 +442,10 @@ def fetch_cftc_cot():
                         "long": mm_long,
                         "short": mm_short,
                         "net": mm_long - mm_short,
+                        "changeNet": change_net,
                         "secondaryGroup": "",
                         "secondaryNet": None,
+                        "secondaryChangeNet": None,
                         "sourceName": "CFTC COT 官方報告",
                         "sourceUrl": source_url,
                     })
@@ -425,6 +453,24 @@ def fetch_cftc_cot():
                     break
     except Exception as exc:
         print(f"[WARN] CFTC f_disagg: {exc}")
+
+    # Fallback: compute WoW changeNet from prior archived reportDate if missing
+    if prev_reports:
+        for item in cot_items:
+            if item.get("changeNet") is not None:
+                continue
+            curr_rd = item.get("reportDate") or ""
+            best_prev = None
+            for r in prev_reports:
+                for p in (r.get("cftcCot") or []):
+                    if p.get("market") != item["market"]:
+                        continue
+                    prev_rd = p.get("reportDate") or ""
+                    if prev_rd and curr_rd and prev_rd < curr_rd and p.get("net") is not None:
+                        if best_prev is None or prev_rd > best_prev["reportDate"]:
+                            best_prev = p
+            if best_prev is not None:
+                item["changeNet"] = int(item["net"] - best_prev["net"])
 
     return cot_items
 
@@ -861,8 +907,232 @@ def fetch_important_news(now_tw: datetime):
     return news_mode, items
 
 
+WEEKDAY_ZH = ("週一", "週二", "週三", "週四", "週五", "週六", "週日")
+
+
+def _format_tw_day_label(d: date) -> str:
+    return f"{d.strftime('%m/%d')} ({WEEKDAY_ZH[d.weekday()]})"
+
+
+def _coerce_to_date(val) -> date | None:
+    if val is None:
+        return None
+    if isinstance(val, datetime):
+        return val.date()
+    if isinstance(val, date):
+        return val
+    if hasattr(val, "to_pydatetime"):
+        try:
+            return val.to_pydatetime().date()
+        except Exception:
+            pass
+    if isinstance(val, str):
+        m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", val.strip())
+        if m:
+            try:
+                return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            except Exception:
+                return None
+    return None
+
+
+def _extract_earnings_dates(tk) -> list[date]:
+    found: list[date] = []
+    # 1. Try tk.calendar (dict in yfinance >= 0.2.x, or DataFrame in older versions)
+    try:
+        cal = tk.calendar
+        raw_vals = []
+        if isinstance(cal, dict):
+            val = cal.get("Earnings Date")
+            if isinstance(val, (list, tuple)):
+                raw_vals.extend(val)
+            elif val is not None:
+                raw_vals.append(val)
+        elif cal is not None and hasattr(cal, "index") and "Earnings Date" in cal.index:
+            row = cal.loc["Earnings Date"]
+            raw_vals.extend(list(row.values) if hasattr(row, "values") else [row])
+        for rv in raw_vals:
+            d = _coerce_to_date(rv)
+            if d:
+                found.append(d)
+    except Exception:
+        pass
+
+    # 2. Fallback to get_earnings_dates(limit=2)
+    if not found:
+        try:
+            edf = tk.get_earnings_dates(limit=2)
+            if edf is not None and not edf.empty:
+                for idx in edf.index:
+                    d = _coerce_to_date(idx)
+                    if d:
+                        found.append(d)
+        except Exception:
+            pass
+
+    return sorted(set(found))
+
+
+def fetch_upcoming_events(now_tw: datetime) -> list[dict]:
+    """
+    Build an upcoming 14-day financial events calendar:
+    1. Big Tech earnings dates (8 giants) via yfinance.
+    2. Deterministic US macro event windows (NFP first Friday, CPI 10th-15th, PCE last Friday).
+    3. Google News RSS check for upcoming FOMC/Fed rate decision mentions.
+    Returns up to 6 sorted events.
+    """
+    today = now_tw.date()
+    end_date = today + timedelta(days=14)
+    events: list[dict] = []
+
+    # 1. Big Tech earnings (within next 14 days)
+    for sym, name, _ in SEC_COMPANIES:
+        try:
+            tk = yf.Ticker(sym)
+            edates = _extract_earnings_dates(tk)
+            upcoming = [d for d in edates if today <= d <= end_date]
+            if upcoming:
+                d = upcoming[0]
+                events.append({
+                    "date": d.strftime("%Y-%m-%d"),
+                    "dayLabel": _format_tw_day_label(d),
+                    "category": "財報",
+                    "title": f"{name} ({sym}) 財報公布",
+                    "impact": "high",
+                    "sourceUrl": f"https://finance.yahoo.com/quote/{urllib.parse.quote(sym)}",
+                })
+        except Exception as exc:
+            print(f"[WARN] Upcoming earnings {sym}: {exc}")
+
+    # 2. Deterministic US macro event windows within next 14 days
+    months_to_check = sorted({(today.year, today.month), (end_date.year, end_date.month)})
+    for yr, mo in months_to_check:
+        first_day = date(yr, mo, 1)
+        # First Friday of month: NFP
+        first_friday = first_day + timedelta(days=(4 - first_day.weekday()) % 7)
+        if today <= first_friday <= end_date:
+            events.append({
+                "date": first_friday.strftime("%Y-%m-%d"),
+                "dayLabel": _format_tw_day_label(first_friday),
+                "category": "總經",
+                "title": "美國非農就業報告 (NFP)",
+                "impact": "high",
+                "sourceUrl": "https://www.bls.gov/schedule/news_release/empsit.htm",
+            })
+
+        # Mid-month 10th-15th Tue/Wed/Thu watch: CPI
+        cpi_candidates = [
+            date(yr, mo, day_num)
+            for day_num in range(10, 16)
+            if date(yr, mo, day_num).weekday() in (1, 2, 3)
+        ]
+        # Prefer Wednesday in 10..15; otherwise earliest Tue/Thu in 10..15
+        cpi_weds = [d for d in cpi_candidates if d.weekday() == 2]
+        cpi_date = cpi_weds[0] if cpi_weds else (cpi_candidates[0] if cpi_candidates else None)
+        if cpi_date and today <= cpi_date <= end_date:
+            events.append({
+                "date": cpi_date.strftime("%Y-%m-%d"),
+                "dayLabel": _format_tw_day_label(cpi_date),
+                "category": "總經",
+                "title": "美國 CPI 通膨數據視窗",
+                "impact": "high",
+                "sourceUrl": "https://www.bls.gov/schedule/news_release/cpi.htm",
+            })
+
+        # End-of-month last Friday: PCE
+        next_month_first = date(yr + (mo // 12), (mo % 12) + 1, 1)
+        last_day = next_month_first - timedelta(days=1)
+        last_friday = last_day - timedelta(days=(last_day.weekday() - 4) % 7)
+        if today <= last_friday <= end_date:
+            events.append({
+                "date": last_friday.strftime("%Y-%m-%d"),
+                "dayLabel": _format_tw_day_label(last_friday),
+                "category": "總經",
+                "title": "美國 PCE 物價指數視窗",
+                "impact": "medium",
+                "sourceUrl": "https://www.bea.gov/news/schedule",
+            })
+
+    # 3. Check Google News RSS for upcoming FOMC / Fed rate decision mentions
+    try:
+        fomc_url = (
+            "https://news.google.com/rss/search?q="
+            + urllib.parse.quote('FOMC OR 聯準會利率決議 OR "Fed rate decision" when:7d')
+            + "&hl=zh-TW&gl=TW&ceid=TW:zh-Hant"
+        )
+        xml_text = fetch_url_text(fomc_url, STD_HEADERS, timeout=12)
+        root = ET.fromstring(xml_text)
+        fomc_added = False
+        for item in root.findall(".//item"):
+            if fomc_added:
+                break
+            raw_title = (item.findtext("title") or "").strip()
+            link = (item.findtext("link") or "").strip() or "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+            lower = raw_title.lower()
+            if not any(k in lower for k in ("fomc", "利率決議", "利率會議", "fed rate decision", "聯準會會議")):
+                continue
+
+            matched_date = None
+            m = re.search(r"(\d{1,2})\s*[月/]\s*(\d{1,2})\s*日?", raw_title)
+            if m:
+                mo_i, da_i = int(m.group(1)), int(m.group(2))
+                for cand_yr in (today.year, today.year + 1):
+                    try:
+                        cand = date(cand_yr, mo_i, da_i)
+                        if today <= cand <= end_date:
+                            matched_date = cand
+                            break
+                    except ValueError:
+                        continue
+
+            if matched_date is None:
+                # Map "本週" / "下週" FOMC mentions to that week's Wednesday (FOMC decision day)
+                this_wed = today + timedelta(days=(2 - today.weekday()))
+                if "本週" in raw_title or "本周" in raw_title or "this week" in lower:
+                    if today <= this_wed <= end_date:
+                        matched_date = this_wed
+                elif "下週" in raw_title or "下周" in raw_title or "next week" in lower:
+                    next_wed = this_wed + timedelta(days=7)
+                    if today <= next_wed <= end_date:
+                        matched_date = next_wed
+
+            if matched_date is not None:
+                events.append({
+                    "date": matched_date.strftime("%Y-%m-%d"),
+                    "dayLabel": _format_tw_day_label(matched_date),
+                    "category": "總經",
+                    "title": "FOMC 聯準會利率決議",
+                    "impact": "high",
+                    "sourceUrl": link,
+                })
+                fomc_added = True
+    except Exception as exc:
+        print(f"[WARN] Upcoming FOMC RSS: {exc}")
+
+    # Deduplicate by (date, title) and sort chronologically (high impact first on same date)
+    deduped: list[dict] = []
+    seen_keys: set[tuple[str, str]] = set()
+    for ev in events:
+        key = (ev["date"], ev["title"])
+        if key not in seen_keys:
+            seen_keys.add(key)
+            deduped.append(ev)
+
+    deduped.sort(key=lambda e: (e["date"], 0 if e["impact"] == "high" else 1, e["category"], e["title"]))
+    return deduped[:6]
+
+
 def main():
     now_tw = datetime.now(TW_TZ)
+
+    # Load existing archived weekday reports early (used for CFTC WoW fallback and upsert)
+    archive = {"reports": []}
+    if DATA_FILE.exists():
+        try:
+            archive = json.loads(DATA_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            archive = {"reports": []}
+
     print("Fetching US market benchmarks & volume flow...")
     trade_date, benchmarks, flows = fetch_market_and_flow()
     report_date = trade_date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -871,20 +1141,15 @@ def main():
     insiders, funds = fetch_sec_whales()
 
     print("Fetching CFTC COT institutional positioning...")
-    cot_items = fetch_cftc_cot()
+    cot_items = fetch_cftc_cot(prev_reports=archive.get("reports", []))
 
     print("Fetching important financial news (weekday daily / Monday weekend recap)...")
     news_mode, important_news = fetch_important_news(now_tw)
 
-    summary = build_summary_bullets(benchmarks, flows, insiders, cot_items)
+    print("Fetching upcoming 14-day financial events calendar...")
+    upcoming_events = fetch_upcoming_events(now_tw)
 
-    # Load existing archived weekday reports and upsert today's report (keep up to 30 trading days)
-    archive = {"reports": []}
-    if DATA_FILE.exists():
-        try:
-            archive = json.loads(DATA_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            archive = {"reports": []}
+    summary = build_summary_bullets(benchmarks, flows, insiders, cot_items)
 
     prev_same = next((r for r in archive.get("reports", []) if r.get("date") == report_date), None)
     if not important_news and prev_same:
@@ -898,6 +1163,7 @@ def main():
         "newsMode": news_mode,
         "importantNews": important_news,
         "weekendNews": important_news if news_mode == "weekend" else [],
+        "upcomingEvents": upcoming_events,
         "benchmarks": benchmarks,
         "volumeFlow": flows,
         "secInsiders": insiders,
@@ -923,7 +1189,8 @@ def main():
         f"[OK] Daily report for {report_date}: "
         f"{len(benchmarks)} benchmarks, {len(flows)} flows, "
         f"{len(insiders)} SEC insiders, {len(funds)} 13F funds, "
-        f"{len(cot_items)} CFTC COT items, {len(important_news)} {news_mode} news."
+        f"{len(cot_items)} CFTC COT items, {len(important_news)} {news_mode} news, "
+        f"{len(upcoming_events)} upcoming events."
     )
 
 

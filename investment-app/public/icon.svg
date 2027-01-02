@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="InvestFlow">
+  <rect width="512" height="512" rx="112" fill="#18181b"/>
+  <path d="M96 364 L188 278 L258 318 L384 176" fill="none" stroke="#3b82f6" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M332 176 H384 V228" fill="none" stroke="#3b82f6" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="256" y="210" text-anchor="middle" fill="#f6f5f1" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="132" font-weight="800" letter-spacing="-4">IF</text>
+</svg>
